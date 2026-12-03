@@ -93,18 +93,21 @@ namespace PrivateViewerApp
             "//   • Ctrl + Shift + M  : Finestra minuscola / compatta (Picture-in-Picture)\r\n" +
             "//   • F11               : Schermo Intero On/Off\r\n" +
             "//\r\n" +
-            "// 📑 GESTIONE SCHEDE & NOTE:\r\n" +
+            "// 📑 GESTIONE SCHEDE, NOTE PRECARICATE & FILE INTERNI:\r\n" +
             "//   • Ctrl + T          : Nuova scheda web protetta\r\n" +
             "//   • Ctrl + W          : Chiudi la scheda corrente\r\n" +
             "//   • Ctrl + Tab        : Passa alla scheda successiva\r\n" +
             "//   • Ctrl + Shift + Tab: Passa alla scheda precedente\r\n" +
-            "//   • Ctrl + A (Note)   : Seleziona tutto il testo nelle note\r\n" +
+            "//   • Ctrl + O          : Apri File/PDF tramite Browser Interno Protetto\r\n" +
+            "//   • Ctrl + A / Ctrl+F : Seleziona tutto / Cerca parola chiave nelle Note\r\n" +
+            "//   • 📥 Precarica Note : Carica file .txt/.md in RAM (niente Esplora Risorse)\r\n" +
+            "//   • Cartella Note\\    : Se presente accanto all'.exe, precarica i .txt/.md all'avvio\r\n" +
             "//   • Tasto Centrale    : Fai clic con la rotellina su una scheda per chiuderla\r\n" +
             "//   • Trascina Schede   : Sposta e riordina le linguette a piacimento\r\n" +
             "//   • Tasto [+]         : Apri una nuova scheda a destra\r\n" +
             "//   • Doppio Clic Barra : Crea una nuova scheda su uno spazio vuoto\r\n" +
             "//   • Tasto Destro      : Menu contestuale (Duplica, Chiudi altre, Ricarica)\r\n" +
-            "//   • Drag & Drop File  : Trascina un file PDF o immagine per visualizzarlo protetto\r\n" +
+            "//   • Drag & Drop File  : Trascina PDF/immagini (Browser) o .txt/.md (Note in RAM)\r\n" +
             "//\r\n" +
             "// =============================================================================\r\n" +
             "// 📝 NOTE PERSONALI (Scrivi qui sotto i tuoi appunti - protetti da screenshot):\r\n" +
@@ -286,12 +289,62 @@ namespace PrivateViewerApp
         private Label lblFooterStatus;
         private LinkLabel lnkWatermark;
 
-        // Tabs (Chrome-like Drag & Reorder, Close, Add)
+        // Tabs & Workspace Container (Chrome-like Drag & Reorder, Close, Add + File Browser Overlay)
+        private Panel pnlWorkspace;
         private TabControl tabControl;
         private TabPage tabNotes;
         private TabPage tabAddButton;
         private TextBox txtNotes;
         private int tabCounter = 1;
+
+        // Gestione Note Precaricate in RAM
+        private class NoteEntry
+        {
+            public string Title;
+            public string Content;
+            public string SourcePath;
+            public bool IsBuiltIn;
+        }
+        private List<NoteEntry> loadedNotes = new List<NoteEntry>();
+        private int activeNoteIndex = 0;
+        private int customNoteCounter = 1;
+        private bool isUpdatingNoteUI = false;
+        private ComboBox cmbLoadedNotes;
+        private Button btnRemoveNote;
+        private Button btnResetGuide;
+        private TextBox txtNoteSearch;
+        private int lastNoteSearchIndex = 0;
+
+        // Browser File Interno Protetto (Sostituisce Esplora Risorse / OpenFileDialog / SaveFileDialog)
+        private enum FileBrowserMode
+        {
+            OpenMedia,
+            PreloadNotes,
+            SaveNote
+        }
+        private class BrowserItemInfo
+        {
+            public string FullPath;
+            public bool IsDirectory;
+        }
+        private Panel pnlFileBrowser;
+        private Label lblBrowserTitle;
+        private FlowLayoutPanel flowBrowserPlaces;
+        private TextBox txtBrowserPath;
+        private ComboBox cmbBrowserFilter;
+        private TextBox txtBrowserSearch;
+        private ListView lvBrowserFiles;
+        private Panel pnlBrowserSaveRow;
+        private TextBox txtBrowserSaveName;
+        private Button btnBrowserPrimaryAction;
+        private Button btnBrowserSecondaryAction;
+        private Button btnBrowserPreloadFolder;
+        private Label lblBrowserStatus;
+        private FileBrowserMode currentBrowserMode = FileBrowserMode.OpenMedia;
+        private string currentBrowserDir;
+        private string lastMediaBrowserDir;
+        private string lastNotesBrowserDir;
+        private bool isUpdatingBrowserFilters = false;
 
         // Drag & Drop delle schede
         private TabPage dragTab = null;
@@ -623,40 +676,94 @@ namespace PrivateViewerApp
             tabControl.MouseUp += TabControl_MouseUp;
             tabControl.MouseDoubleClick += TabControl_MouseDoubleClick;
 
-            // --- SCHEDA 1: NOTE & SCORCIATOIE ---
+            // --- SCHEDA 1: NOTE, SCORCIATOIE & NOTE PRECARICATE ---
             tabNotes = new TabPage("📝 Note & Scorciatoie");
             tabNotes.BackColor = Color.FromArgb(20, 20, 20);
 
+            loadedNotes.Clear();
+            loadedNotes.Add(new NoteEntry {
+                Title = "🛡️ Guida & Scorciatoie",
+                Content = DEFAULT_NOTES_CONTENT,
+                SourcePath = null,
+                IsBuiltIn = true
+            });
+            activeNoteIndex = 0;
+
             FlowLayoutPanel notesToolbar = new FlowLayoutPanel();
             notesToolbar.Dock = DockStyle.Top;
-            notesToolbar.Height = 36;
-            notesToolbar.WrapContents = false;
-            notesToolbar.AutoScroll = false;
+            notesToolbar.WrapContents = true;
+            notesToolbar.AutoSize = true;
+            notesToolbar.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            notesToolbar.MinimumSize = new Size(0, 34);
             notesToolbar.BackColor = Color.FromArgb(30, 30, 30);
             notesToolbar.Padding = new Padding(4, 3, 4, 3);
 
-            Button btnSaveNotes = CreateToolbarButton("💾 Salva su File", 115, 26, Color.FromArgb(55, 55, 55), "Salva le note in un file .txt");
-            btnSaveNotes.Click += (s, e) => {
-                using (SaveFileDialog sfd = new SaveFileDialog())
+            cmbLoadedNotes = new ComboBox();
+            cmbLoadedNotes.DropDownStyle = ComboBoxStyle.DropDownList;
+            cmbLoadedNotes.FlatStyle = FlatStyle.Flat;
+            cmbLoadedNotes.BackColor = Color.FromArgb(45, 45, 45);
+            cmbLoadedNotes.ForeColor = Color.White;
+            cmbLoadedNotes.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            cmbLoadedNotes.Width = 185;
+            cmbLoadedNotes.Margin = new Padding(2, 3, 4, 2);
+            cmbLoadedNotes.SelectedIndexChanged += (s, e) => {
+                if (!isUpdatingNoteUI && cmbLoadedNotes.SelectedIndex >= 0)
                 {
-                    sfd.Filter = "Text Files (*.txt)|*.txt";
-                    sfd.FileName = "appunti_privateviewer.txt";
-                    if (sfd.ShowDialog() == DialogResult.OK)
-                    {
-                        try { File.WriteAllText(sfd.FileName, txtNotes.Text, System.Text.Encoding.UTF8); } catch { }
-                    }
+                    SwitchToNote(cmbLoadedNotes.SelectedIndex);
                 }
             };
 
-            Button btnClearNotes = CreateToolbarButton("🗑️ Pulisci Note", 105, 26, Color.FromArgb(55, 55, 55), "Cancella gli appunti");
+            Button btnPreloadNotes = CreateToolbarButton("📥 Precarica", 96, 26, Color.FromArgb(25, 100, 150), "Precarica uno o più file di note (.txt/.md) in memoria usando il browser interno protetto");
+            btnPreloadNotes.Click += (s, e) => { OpenProtectedFileBrowser(FileBrowserMode.PreloadNotes); };
+
+            Button btnNewNote = CreateToolbarButton("➕ Nuova", 78, 26, Color.FromArgb(55, 55, 55), "Crea una nuova nota vuota in memoria");
+            btnNewNote.Click += (s, e) => { CreateBlankNote(); };
+
+            btnRemoveNote = CreateToolbarButton("✖ Chiudi", 76, 26, Color.FromArgb(110, 45, 45), "Rimuovi la nota selezionata dalla memoria");
+            btnRemoveNote.Enabled = false;
+            btnRemoveNote.Click += (s, e) => { RemoveActiveNote(); };
+
+            Button btnSaveNotes = CreateToolbarButton("💾 Salva", 74, 26, Color.FromArgb(55, 55, 55), "Salva la nota corrente su file tramite il browser interno protetto");
+            btnSaveNotes.Click += (s, e) => { OpenProtectedFileBrowser(FileBrowserMode.SaveNote); };
+
+            Button btnClearNotes = CreateToolbarButton("🗑️ Pulisci", 78, 26, Color.FromArgb(55, 55, 55), "Cancella il testo della nota corrente");
             btnClearNotes.Click += (s, e) => { txtNotes.Clear(); };
 
-            Button btnResetGuide = CreateToolbarButton("📋 Ripristina Scorciatoie", 165, 26, Color.FromArgb(45, 45, 45), "Ripristina la guida e le scorciatoie di default");
-            btnResetGuide.Click += (s, e) => { txtNotes.Text = DEFAULT_NOTES_CONTENT; };
+            btnResetGuide = CreateToolbarButton("📋 Guida", 76, 26, Color.FromArgb(45, 45, 45), "Mostra e ripristina la guida e le scorciatoie di default");
+            btnResetGuide.Click += (s, e) => {
+                loadedNotes[0].Content = DEFAULT_NOTES_CONTENT;
+                SwitchToNote(0);
+            };
 
+            txtNoteSearch = new TextBox();
+            txtNoteSearch.Width = 115;
+            txtNoteSearch.Height = 24;
+            txtNoteSearch.BackColor = Color.FromArgb(20, 20, 20);
+            txtNoteSearch.ForeColor = Color.White;
+            txtNoteSearch.BorderStyle = BorderStyle.FixedSingle;
+            txtNoteSearch.Font = new Font("Segoe UI", 8.5f);
+            txtNoteSearch.Margin = new Padding(8, 3, 2, 2);
+            toolTip.SetToolTip(txtNoteSearch, "Cerca una parola nelle note correnti (Invio o Ctrl+F)");
+            txtNoteSearch.KeyDown += (s, e) => {
+                if (e.KeyCode == Keys.Enter)
+                {
+                    FindNextInNotes(txtNoteSearch.Text);
+                    e.SuppressKeyPress = true;
+                }
+            };
+
+            Button btnSearchNote = CreateToolbarButton("🔍 Cerca", 74, 26, Color.FromArgb(50, 50, 50), "Trova la prossima occorrenza nelle note");
+            btnSearchNote.Click += (s, e) => { FindNextInNotes(txtNoteSearch.Text); };
+
+            notesToolbar.Controls.Add(cmbLoadedNotes);
+            notesToolbar.Controls.Add(btnPreloadNotes);
+            notesToolbar.Controls.Add(btnNewNote);
+            notesToolbar.Controls.Add(btnRemoveNote);
             notesToolbar.Controls.Add(btnSaveNotes);
             notesToolbar.Controls.Add(btnClearNotes);
             notesToolbar.Controls.Add(btnResetGuide);
+            notesToolbar.Controls.Add(txtNoteSearch);
+            notesToolbar.Controls.Add(btnSearchNote);
 
             txtNotes = new TextBox();
             txtNotes.Multiline = true;
@@ -667,6 +774,14 @@ namespace PrivateViewerApp
             txtNotes.Font = new Font("Consolas", 10);
             txtNotes.BorderStyle = BorderStyle.None;
             txtNotes.Text = DEFAULT_NOTES_CONTENT;
+            txtNotes.TextChanged += (s, e) => {
+                if (!isUpdatingNoteUI && activeNoteIndex >= 0 && activeNoteIndex < loadedNotes.Count)
+                {
+                    loadedNotes[activeNoteIndex].Content = txtNotes.Text;
+                }
+            };
+
+            RefreshNotesComboBox();
 
             tabNotes.Controls.Add(txtNotes);
             tabNotes.Controls.Add(notesToolbar);
@@ -694,12 +809,19 @@ namespace PrivateViewerApp
                 }
             };
 
-            this.Controls.Add(tabControl);
+            pnlWorkspace = new Panel();
+            pnlWorkspace.Dock = DockStyle.Fill;
+            pnlWorkspace.BackColor = Color.FromArgb(20, 20, 20);
+            pnlWorkspace.Controls.Add(tabControl);
+            BuildProtectedFileBrowser();
+            pnlWorkspace.Controls.Add(pnlFileBrowser);
+
+            this.Controls.Add(pnlWorkspace);
             this.Controls.Add(bottomPanel);
             this.Controls.Add(pnlMiniBar);
             this.Controls.Add(topPanel);
 
-            // Supporto Drag and Drop di file (PDF o immagini)
+            // Supporto Drag and Drop di file (.txt/.md in Note, PDF/immagini/html nel Browser)
             this.DragEnter += (s, e) => {
                 if (e.Data.GetDataPresent(DataFormats.FileDrop))
                     e.Effect = DragDropEffects.Copy;
@@ -708,9 +830,22 @@ namespace PrivateViewerApp
                 string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
                 if (files != null && files.Length > 0)
                 {
+                    bool loadedTextNote = false;
                     foreach (string file in files)
                     {
-                        AddNewBrowserTab(new Uri(file).AbsoluteUri);
+                        if (File.Exists(file) && IsNoteTextFile(file))
+                        {
+                            PreloadNoteFile(file, true);
+                            loadedTextNote = true;
+                        }
+                        else if (File.Exists(file))
+                        {
+                            AddNewBrowserTab(new Uri(file).AbsoluteUri);
+                        }
+                    }
+                    if (loadedTextNote && tabNotes != null)
+                    {
+                        tabControl.SelectedTab = tabNotes;
                     }
                 }
             };
@@ -733,6 +868,7 @@ namespace PrivateViewerApp
                     isFirstTabCreated = true;
                     AddNewBrowserTab("https://www.google.com", false);
                 }
+                AutoPreloadAdjacentNotesFolder();
                 if (tabNotes != null) tabControl.SelectedTab = tabNotes;
                 UpdateToolbarResponsive(this.ClientSize.Width, true);
             };
@@ -1173,6 +1309,21 @@ namespace PrivateViewerApp
 
             try
             {
+                if (loadedNotes != null) loadedNotes.Clear();
+                if (txtNotes != null) txtNotes.Clear();
+                if (txtNoteSearch != null) txtNoteSearch.Clear();
+                if (txtBrowserPath != null) txtBrowserPath.Clear();
+                if (txtBrowserSearch != null) txtBrowserSearch.Clear();
+                if (txtBrowserSaveName != null) txtBrowserSaveName.Clear();
+                if (lvBrowserFiles != null) lvBrowserFiles.Items.Clear();
+                currentBrowserDir = null;
+                lastMediaBrowserDir = null;
+                lastNotesBrowserDir = null;
+            }
+            catch { }
+
+            try
+            {
                 UnregisterHotKey(this.Handle, HOTKEY_CLICKTHROUGH);
                 UnregisterHotKey(this.Handle, HOTKEY_PANIC);
                 UnregisterHotKey(this.Handle, HOTKEY_OPACITY_ZERO);
@@ -1484,15 +1635,778 @@ namespace PrivateViewerApp
 
         private void BtnOpenFile_Click(object sender, EventArgs e)
         {
-            using (OpenFileDialog ofd = new OpenFileDialog())
-            {
-                ofd.Title = "Seleziona un Documento PDF o File da visualizzare";
-                ofd.Filter = "File supportati (*.pdf;*.html;*.txt;*.jpg;*.png)|*.pdf;*.html;*.htm;*.txt;*.jpg;*.png;*.webp;*.svg|PDF (*.pdf)|*.pdf|Tutti i file (*.*)|*.*";
-                if (ofd.ShowDialog() == DialogResult.OK)
+            OpenProtectedFileBrowser(FileBrowserMode.OpenMedia);
+        }
+
+        // ==============================================================================
+        // BROWSER FILE INTERNO PROTETTO (Zero Esplora Risorse Windows, Protetto da Cattura)
+        // ==============================================================================
+        private void BuildProtectedFileBrowser()
+        {
+            pnlFileBrowser = new Panel();
+            pnlFileBrowser.Dock = DockStyle.Fill;
+            pnlFileBrowser.BackColor = Color.FromArgb(18, 18, 18);
+            pnlFileBrowser.Visible = false;
+            pnlFileBrowser.Padding = new Padding(6);
+
+            // 1. Header
+            Panel pnlHeader = new Panel();
+            pnlHeader.Dock = DockStyle.Top;
+            pnlHeader.Height = 34;
+            pnlHeader.BackColor = Color.FromArgb(28, 28, 28);
+            pnlHeader.Padding = new Padding(6, 4, 6, 4);
+
+            lblBrowserTitle = new Label();
+            lblBrowserTitle.Text = "📂 Seleziona File Protetto";
+            lblBrowserTitle.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+            lblBrowserTitle.ForeColor = Color.FromArgb(0, 200, 255);
+            lblBrowserTitle.Dock = DockStyle.Left;
+            lblBrowserTitle.AutoSize = true;
+
+            Button btnCloseBrowser = CreateToolbarButton("✕ Chiudi (ESC)", 105, 26, Color.FromArgb(95, 35, 35), "Torna alle schede (ESC)");
+            btnCloseBrowser.Dock = DockStyle.Right;
+            btnCloseBrowser.Click += (s, e) => { CloseProtectedFileBrowser(); };
+
+            pnlHeader.Controls.Add(lblBrowserTitle);
+            pnlHeader.Controls.Add(btnCloseBrowser);
+
+            // 2. Barra accessi rapidi (Desktop, Documenti, Download, App, Drive/USB)
+            flowBrowserPlaces = new FlowLayoutPanel();
+            flowBrowserPlaces.Dock = DockStyle.Top;
+            flowBrowserPlaces.AutoSize = true;
+            flowBrowserPlaces.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            flowBrowserPlaces.WrapContents = true;
+            flowBrowserPlaces.BackColor = Color.FromArgb(24, 24, 24);
+            flowBrowserPlaces.Padding = new Padding(4, 3, 4, 3);
+
+            // 3. Barra percorso + filtro estensioni + ricerca live
+            FlowLayoutPanel flowNav = new FlowLayoutPanel();
+            flowNav.Dock = DockStyle.Top;
+            flowNav.AutoSize = true;
+            flowNav.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            flowNav.WrapContents = true;
+            flowNav.BackColor = Color.FromArgb(30, 30, 30);
+            flowNav.Padding = new Padding(4, 4, 4, 4);
+
+            Button btnBrowserUp = CreateToolbarButton("⬆ Su", 56, 26, Color.FromArgb(55, 55, 55), "Vai alla cartella superiore (Backspace)");
+            btnBrowserUp.Click += (s, e) => { NavigateBrowserUp(); };
+
+            txtBrowserPath = new TextBox();
+            txtBrowserPath.Width = 280;
+            txtBrowserPath.Height = 24;
+            txtBrowserPath.BackColor = Color.FromArgb(18, 18, 18);
+            txtBrowserPath.ForeColor = Color.White;
+            txtBrowserPath.BorderStyle = BorderStyle.FixedSingle;
+            txtBrowserPath.Font = new Font("Consolas", 9f);
+            txtBrowserPath.Margin = new Padding(3, 3, 4, 2);
+            txtBrowserPath.KeyDown += (s, e) => {
+                if (e.KeyCode == Keys.Enter)
                 {
-                    string fileUrl = new Uri(ofd.FileName).AbsoluteUri;
-                    AddNewBrowserTab(fileUrl);
+                    NavigateBrowserTo(txtBrowserPath.Text.Trim());
+                    e.SuppressKeyPress = true;
                 }
+            };
+
+            cmbBrowserFilter = new ComboBox();
+            cmbBrowserFilter.DropDownStyle = ComboBoxStyle.DropDownList;
+            cmbBrowserFilter.FlatStyle = FlatStyle.Flat;
+            cmbBrowserFilter.BackColor = Color.FromArgb(45, 45, 45);
+            cmbBrowserFilter.ForeColor = Color.White;
+            cmbBrowserFilter.Font = new Font("Segoe UI", 8.5f);
+            cmbBrowserFilter.Width = 170;
+            cmbBrowserFilter.Margin = new Padding(2, 3, 4, 2);
+            cmbBrowserFilter.Items.AddRange(new object[] {
+                "File Supportati",
+                "Solo Note (.txt/.md/.log)",
+                "PDF & Documenti (.pdf/.html)",
+                "Immagini (.png/.jpg/.webp)",
+                "Tutti i file (*.*)"
+            });
+            cmbBrowserFilter.SelectedIndex = 0;
+            cmbBrowserFilter.SelectedIndexChanged += (s, e) => {
+                if (!isUpdatingBrowserFilters) RefreshBrowserFileList();
+            };
+
+            txtBrowserSearch = new TextBox();
+            txtBrowserSearch.Width = 130;
+            txtBrowserSearch.Height = 24;
+            txtBrowserSearch.BackColor = Color.FromArgb(18, 18, 18);
+            txtBrowserSearch.ForeColor = Color.LightCyan;
+            txtBrowserSearch.BorderStyle = BorderStyle.FixedSingle;
+            txtBrowserSearch.Font = new Font("Segoe UI", 8.5f);
+            txtBrowserSearch.Margin = new Padding(2, 3, 2, 2);
+            toolTip.SetToolTip(txtBrowserSearch, "Filtra i file nella cartella per nome");
+            txtBrowserSearch.TextChanged += (s, e) => {
+                if (!isUpdatingBrowserFilters) RefreshBrowserFileList();
+            };
+
+            flowNav.Controls.Add(btnBrowserUp);
+            flowNav.Controls.Add(txtBrowserPath);
+            flowNav.Controls.Add(cmbBrowserFilter);
+            flowNav.Controls.Add(txtBrowserSearch);
+
+            // 4. Barra nome file in modalità Salva
+            pnlBrowserSaveRow = new Panel();
+            pnlBrowserSaveRow.Dock = DockStyle.Bottom;
+            pnlBrowserSaveRow.Height = 36;
+            pnlBrowserSaveRow.BackColor = Color.FromArgb(26, 26, 26);
+            pnlBrowserSaveRow.Padding = new Padding(6, 5, 6, 5);
+            pnlBrowserSaveRow.Visible = false;
+
+            Label lblSaveName = new Label();
+            lblSaveName.Text = "Nome file:";
+            lblSaveName.ForeColor = Color.Gainsboro;
+            lblSaveName.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            lblSaveName.Dock = DockStyle.Left;
+            lblSaveName.Width = 75;
+            lblSaveName.TextAlign = ContentAlignment.MiddleLeft;
+
+            txtBrowserSaveName = new TextBox();
+            txtBrowserSaveName.Dock = DockStyle.Fill;
+            txtBrowserSaveName.BackColor = Color.FromArgb(16, 16, 16);
+            txtBrowserSaveName.ForeColor = Color.White;
+            txtBrowserSaveName.BorderStyle = BorderStyle.FixedSingle;
+            txtBrowserSaveName.Font = new Font("Consolas", 9.5f);
+            txtBrowserSaveName.Text = "appunti_privateviewer.txt";
+            txtBrowserSaveName.KeyDown += (s, e) => {
+                if (e.KeyCode == Keys.Enter)
+                {
+                    ExecuteBrowserPrimaryAction();
+                    e.SuppressKeyPress = true;
+                }
+            };
+
+            pnlBrowserSaveRow.Controls.Add(txtBrowserSaveName);
+            pnlBrowserSaveRow.Controls.Add(lblSaveName);
+
+            // 5. Footer azioni e stato
+            FlowLayoutPanel flowBottom = new FlowLayoutPanel();
+            flowBottom.Dock = DockStyle.Bottom;
+            flowBottom.AutoSize = true;
+            flowBottom.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            flowBottom.WrapContents = true;
+            flowBottom.BackColor = Color.FromArgb(26, 26, 26);
+            flowBottom.Padding = new Padding(4, 4, 4, 4);
+
+            btnBrowserPrimaryAction = CreateToolbarButton("✅ Apri Selezionati", 145, 28, Color.FromArgb(30, 120, 60), "Conferma selezione");
+            btnBrowserPrimaryAction.Click += (s, e) => { ExecuteBrowserPrimaryAction(); };
+
+            btnBrowserSecondaryAction = CreateToolbarButton("📥 Carica in Note", 130, 28, Color.FromArgb(25, 100, 150), "Carica i file di testo selezionati dentro le Note");
+            btnBrowserSecondaryAction.Click += (s, e) => { ExecuteBrowserPreloadToNotesAction(); };
+
+            btnBrowserPreloadFolder = CreateToolbarButton("📁 Precarica Cartella", 145, 28, Color.FromArgb(35, 95, 155), "Precarica tutti i file di note (.txt/.md/.log) presenti in questa cartella");
+            btnBrowserPreloadFolder.Visible = false;
+            btnBrowserPreloadFolder.Click += (s, e) => { PreloadAllNotesFromCurrentBrowserDir(); };
+
+            Button btnCancelBrowser = CreateToolbarButton("Annulla", 78, 28, Color.FromArgb(60, 60, 60), "Chiudi browser file interno (ESC)");
+            btnCancelBrowser.Click += (s, e) => { CloseProtectedFileBrowser(); };
+
+            lblBrowserStatus = new Label();
+            lblBrowserStatus.Text = "";
+            lblBrowserStatus.ForeColor = Color.Silver;
+            lblBrowserStatus.Font = new Font("Segoe UI", 8.5f);
+            lblBrowserStatus.AutoSize = true;
+            lblBrowserStatus.Margin = new Padding(8, 7, 4, 4);
+
+            flowBottom.Controls.Add(btnBrowserPrimaryAction);
+            flowBottom.Controls.Add(btnBrowserSecondaryAction);
+            flowBottom.Controls.Add(btnBrowserPreloadFolder);
+            flowBottom.Controls.Add(btnCancelBrowser);
+            flowBottom.Controls.Add(lblBrowserStatus);
+
+            // 6. Lista centrale file e cartelle
+            lvBrowserFiles = new ListView();
+            lvBrowserFiles.Dock = DockStyle.Fill;
+            lvBrowserFiles.View = View.Details;
+            lvBrowserFiles.FullRowSelect = true;
+            lvBrowserFiles.MultiSelect = true;
+            lvBrowserFiles.HideSelection = false;
+            lvBrowserFiles.BackColor = Color.FromArgb(16, 16, 16);
+            lvBrowserFiles.ForeColor = Color.FromArgb(230, 230, 230);
+            lvBrowserFiles.BorderStyle = BorderStyle.None;
+            lvBrowserFiles.Font = new Font("Segoe UI", 9f);
+            lvBrowserFiles.Columns.Add("Nome", 290);
+            lvBrowserFiles.Columns.Add("Tipo", 90);
+            lvBrowserFiles.Columns.Add("Dimensione", 90);
+
+            lvBrowserFiles.DoubleClick += (s, e) => { ActivateSelectedBrowserItem(); };
+            lvBrowserFiles.SelectedIndexChanged += (s, e) => {
+                if (currentBrowserMode == FileBrowserMode.SaveNote && lvBrowserFiles.SelectedItems.Count == 1)
+                {
+                    BrowserItemInfo info = lvBrowserFiles.SelectedItems[0].Tag as BrowserItemInfo;
+                    if (info != null && !info.IsDirectory)
+                    {
+                        txtBrowserSaveName.Text = Path.GetFileName(info.FullPath);
+                    }
+                }
+            };
+            lvBrowserFiles.KeyDown += (s, e) => {
+                if (e.KeyCode == Keys.Enter)
+                {
+                    ActivateSelectedBrowserItem();
+                    e.SuppressKeyPress = true;
+                }
+                else if (e.KeyCode == Keys.Back)
+                {
+                    NavigateBrowserUp();
+                    e.SuppressKeyPress = true;
+                }
+            };
+
+            // Ordine Dock WinForms: Fill per primo, poi Bottom, poi Top (dal basso verso l'alto)
+            pnlFileBrowser.Controls.Add(lvBrowserFiles);
+            pnlFileBrowser.Controls.Add(pnlBrowserSaveRow);
+            pnlFileBrowser.Controls.Add(flowBottom);
+            pnlFileBrowser.Controls.Add(flowNav);
+            pnlFileBrowser.Controls.Add(flowBrowserPlaces);
+            pnlFileBrowser.Controls.Add(pnlHeader);
+        }
+
+        private void OpenProtectedFileBrowser(FileBrowserMode mode)
+        {
+            if (pnlFileBrowser == null) return;
+            currentBrowserMode = mode;
+            isUpdatingBrowserFilters = true;
+            try
+            {
+                txtBrowserSearch.Text = "";
+                if (mode == FileBrowserMode.OpenMedia)
+                {
+                    lblBrowserTitle.Text = "📂 Apri File / PDF (Protetto da Cattura)";
+                    cmbBrowserFilter.SelectedIndex = 0;
+                    lvBrowserFiles.MultiSelect = true;
+                    pnlBrowserSaveRow.Visible = false;
+                    btnBrowserPrimaryAction.Text = "✅ Apri Selezionati";
+                    btnBrowserSecondaryAction.Visible = true;
+                    btnBrowserPreloadFolder.Visible = false;
+                }
+                else if (mode == FileBrowserMode.PreloadNotes)
+                {
+                    lblBrowserTitle.Text = "📥 Precarica Note in Memoria (Zero Esplora Risorse)";
+                    cmbBrowserFilter.SelectedIndex = 1;
+                    lvBrowserFiles.MultiSelect = true;
+                    pnlBrowserSaveRow.Visible = false;
+                    btnBrowserPrimaryAction.Text = "📥 Precarica Selezionate";
+                    btnBrowserSecondaryAction.Visible = false;
+                    btnBrowserPreloadFolder.Visible = true;
+                }
+                else
+                {
+                    lblBrowserTitle.Text = "💾 Salva Nota su File (Browser Interno)";
+                    cmbBrowserFilter.SelectedIndex = 1;
+                    lvBrowserFiles.MultiSelect = false;
+                    pnlBrowserSaveRow.Visible = true;
+                    string defaultTitle = "appunti_privateviewer.txt";
+                    if (activeNoteIndex >= 0 && activeNoteIndex < loadedNotes.Count && !string.IsNullOrEmpty(loadedNotes[activeNoteIndex].SourcePath))
+                    {
+                        defaultTitle = Path.GetFileName(loadedNotes[activeNoteIndex].SourcePath);
+                    }
+                    txtBrowserSaveName.Text = defaultTitle;
+                    btnBrowserPrimaryAction.Text = "💾 Salva Qui";
+                    btnBrowserSecondaryAction.Visible = false;
+                    btnBrowserPreloadFolder.Visible = false;
+                }
+            }
+            finally
+            {
+                isUpdatingBrowserFilters = false;
+            }
+
+            PopulateBrowserPlaces();
+
+            string startDir = (mode == FileBrowserMode.OpenMedia ? lastMediaBrowserDir : lastNotesBrowserDir);
+            if (string.IsNullOrEmpty(startDir) || !Directory.Exists(startDir))
+            {
+                startDir = AppDomain.CurrentDomain.BaseDirectory;
+                if (!Directory.Exists(startDir))
+                {
+                    startDir = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+                }
+            }
+            NavigateBrowserTo(startDir);
+
+            pnlFileBrowser.Visible = true;
+            pnlFileBrowser.BringToFront();
+            lvBrowserFiles.Focus();
+        }
+
+        private void CloseProtectedFileBrowser()
+        {
+            if (pnlFileBrowser != null)
+            {
+                pnlFileBrowser.Visible = false;
+            }
+        }
+
+        private void AddBrowserPlaceButton(string label, string dirPath, string tip)
+        {
+            if (string.IsNullOrEmpty(dirPath) || !Directory.Exists(dirPath)) return;
+            Button btn = CreateToolbarButton(label, Math.Max(68, label.Length * 7 + 16), 24, Color.FromArgb(42, 42, 42), tip);
+            btn.Font = fontOpacitySmall;
+            btn.Click += (s, e) => { NavigateBrowserTo(dirPath); };
+            flowBrowserPlaces.Controls.Add(btn);
+        }
+
+        private void PopulateBrowserPlaces()
+        {
+            flowBrowserPlaces.SuspendLayout();
+            try
+            {
+                while (flowBrowserPlaces.Controls.Count > 0)
+                {
+                    Control c = flowBrowserPlaces.Controls[0];
+                    flowBrowserPlaces.Controls.RemoveAt(0);
+                    c.Dispose();
+                }
+
+                AddBrowserPlaceButton("🏠 App", AppDomain.CurrentDomain.BaseDirectory, "Cartella dell'applicazione / chiavetta USB");
+                AddBrowserPlaceButton("🖥️ Desktop", Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "Desktop");
+                AddBrowserPlaceButton("📄 Documenti", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Documenti");
+                string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+                AddBrowserPlaceButton("⬇️ Download", downloads, "Cartella Download");
+
+                try
+                {
+                    foreach (DriveInfo drive in DriveInfo.GetDrives())
+                    {
+                        if (drive.IsReady)
+                        {
+                            string shortName = drive.Name.TrimEnd('\\');
+                            string icon = drive.DriveType == DriveType.Removable ? "🔌 " : "💾 ";
+                            AddBrowserPlaceButton(icon + shortName, drive.RootDirectory.FullName, "Unità " + drive.Name);
+                        }
+                    }
+                }
+                catch { }
+            }
+            finally
+            {
+                flowBrowserPlaces.ResumeLayout(true);
+            }
+        }
+
+        private void NavigateBrowserUp()
+        {
+            if (string.IsNullOrEmpty(currentBrowserDir)) return;
+            try
+            {
+                DirectoryInfo parent = Directory.GetParent(currentBrowserDir.TrimEnd('\\'));
+                if (parent != null && Directory.Exists(parent.FullName))
+                {
+                    NavigateBrowserTo(parent.FullName);
+                }
+            }
+            catch { }
+        }
+
+        private void NavigateBrowserTo(string dirPath)
+        {
+            if (string.IsNullOrEmpty(dirPath) || !Directory.Exists(dirPath))
+            {
+                lblBrowserStatus.Text = "⚠️ Percorso non trovato o non accessibile.";
+                return;
+            }
+            currentBrowserDir = Path.GetFullPath(dirPath);
+            if (currentBrowserMode == FileBrowserMode.OpenMedia) lastMediaBrowserDir = currentBrowserDir;
+            else lastNotesBrowserDir = currentBrowserDir;
+            txtBrowserPath.Text = currentBrowserDir;
+            RefreshBrowserFileList();
+        }
+
+        private bool MatchesBrowserFilter(string filePath)
+        {
+            string ext = Path.GetExtension(filePath).ToLowerInvariant();
+            int idx = cmbBrowserFilter.SelectedIndex;
+            if (idx == 1) return IsNoteTextFile(filePath);
+            if (idx == 2) return ext == ".pdf" || ext == ".html" || ext == ".htm" || ext == ".txt" || ext == ".md";
+            if (idx == 3) return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".webp" || ext == ".svg" || ext == ".bmp" || ext == ".gif";
+            if (idx == 4) return true;
+            return IsNoteTextFile(filePath) || ext == ".pdf" || ext == ".html" || ext == ".htm" ||
+                   ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".webp" || ext == ".svg" || ext == ".gif";
+        }
+
+        private string FormatFileSize(long bytes)
+        {
+            if (bytes < 1024) return bytes + " B";
+            if (bytes < 1024 * 1024) return (bytes / 1024.0).ToString("0.#") + " KB";
+            return (bytes / (1024.0 * 1024.0)).ToString("0.##") + " MB";
+        }
+
+        private void RefreshBrowserFileList()
+        {
+            if (string.IsNullOrEmpty(currentBrowserDir) || !Directory.Exists(currentBrowserDir)) return;
+            string search = txtBrowserSearch != null ? txtBrowserSearch.Text.Trim().ToLowerInvariant() : "";
+
+            lvBrowserFiles.BeginUpdate();
+            try
+            {
+                lvBrowserFiles.Items.Clear();
+                int dirCount = 0;
+                int fileCount = 0;
+
+                string[] dirs = Directory.GetDirectories(currentBrowserDir);
+                Array.Sort(dirs, StringComparer.OrdinalIgnoreCase);
+                foreach (string d in dirs)
+                {
+                    string name = Path.GetFileName(d);
+                    if (!string.IsNullOrEmpty(search) && !name.ToLowerInvariant().Contains(search)) continue;
+                    ListViewItem item = new ListViewItem("📁 " + name);
+                    item.ForeColor = Color.FromArgb(255, 215, 110);
+                    item.SubItems.Add("Cartella");
+                    item.SubItems.Add("");
+                    item.Tag = new BrowserItemInfo { FullPath = d, IsDirectory = true };
+                    lvBrowserFiles.Items.Add(item);
+                    dirCount++;
+                }
+
+                string[] files = Directory.GetFiles(currentBrowserDir);
+                Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+                foreach (string f in files)
+                {
+                    if (!MatchesBrowserFilter(f)) continue;
+                    string name = Path.GetFileName(f);
+                    if (!string.IsNullOrEmpty(search) && !name.ToLowerInvariant().Contains(search)) continue;
+                    string ext = Path.GetExtension(f).ToUpperInvariant();
+                    string icon = IsNoteTextFile(f) ? "📝 " : (ext == ".PDF" ? "📕 " : (ext == ".PNG" || ext == ".JPG" || ext == ".JPEG" || ext == ".WEBP" ? "🖼️ " : "📄 "));
+                    string sizeText = "";
+                    try { sizeText = FormatFileSize(new FileInfo(f).Length); } catch { }
+
+                    ListViewItem item = new ListViewItem(icon + name);
+                    item.SubItems.Add(string.IsNullOrEmpty(ext) ? "File" : ext.TrimStart('.'));
+                    item.SubItems.Add(sizeText);
+                    item.Tag = new BrowserItemInfo { FullPath = f, IsDirectory = false };
+                    lvBrowserFiles.Items.Add(item);
+                    fileCount++;
+                }
+
+                lblBrowserStatus.Text = string.Format("{0} cartelle, {1} file", dirCount, fileCount);
+            }
+            catch (Exception ex)
+            {
+                lblBrowserStatus.Text = "⚠️ Accesso limitato: " + ex.Message;
+            }
+            finally
+            {
+                lvBrowserFiles.EndUpdate();
+            }
+        }
+
+        private List<string> GetSelectedBrowserFilePaths()
+        {
+            List<string> paths = new List<string>();
+            foreach (ListViewItem item in lvBrowserFiles.SelectedItems)
+            {
+                BrowserItemInfo info = item.Tag as BrowserItemInfo;
+                if (info != null && !info.IsDirectory)
+                {
+                    paths.Add(info.FullPath);
+                }
+            }
+            return paths;
+        }
+
+        private void ActivateSelectedBrowserItem()
+        {
+            if (lvBrowserFiles.SelectedItems.Count == 0) return;
+            BrowserItemInfo info = lvBrowserFiles.SelectedItems[0].Tag as BrowserItemInfo;
+            if (info == null) return;
+            if (info.IsDirectory)
+            {
+                NavigateBrowserTo(info.FullPath);
+            }
+            else
+            {
+                ExecuteBrowserPrimaryAction();
+            }
+        }
+
+        private void ExecuteBrowserPrimaryAction()
+        {
+            if (currentBrowserMode == FileBrowserMode.SaveNote)
+            {
+                if (string.IsNullOrEmpty(currentBrowserDir) || !Directory.Exists(currentBrowserDir)) return;
+                string fileName = txtBrowserSaveName.Text.Trim();
+                if (string.IsNullOrEmpty(fileName)) fileName = "appunti_privateviewer.txt";
+                if (!Path.HasExtension(fileName)) fileName += ".txt";
+                string fullPath = Path.Combine(currentBrowserDir, fileName);
+                try
+                {
+                    File.WriteAllText(fullPath, txtNotes.Text, System.Text.Encoding.UTF8);
+                    if (activeNoteIndex >= 0 && activeNoteIndex < loadedNotes.Count && !loadedNotes[activeNoteIndex].IsBuiltIn)
+                    {
+                        loadedNotes[activeNoteIndex].SourcePath = fullPath;
+                        loadedNotes[activeNoteIndex].Title = "📄 " + Path.GetFileName(fullPath);
+                        RefreshNotesComboBox();
+                    }
+                    CloseProtectedFileBrowser();
+                }
+                catch (Exception ex)
+                {
+                    lblBrowserStatus.Text = "⚠️ Errore salvataggio: " + ex.Message;
+                }
+                return;
+            }
+
+            List<string> selectedFiles = GetSelectedBrowserFilePaths();
+            if (selectedFiles.Count == 0)
+            {
+                // Se è selezionata una sola cartella, aprila
+                if (lvBrowserFiles.SelectedItems.Count == 1)
+                {
+                    BrowserItemInfo info = lvBrowserFiles.SelectedItems[0].Tag as BrowserItemInfo;
+                    if (info != null && info.IsDirectory) { NavigateBrowserTo(info.FullPath); return; }
+                }
+                lblBrowserStatus.Text = "Seleziona almeno un file.";
+                return;
+            }
+
+            if (currentBrowserMode == FileBrowserMode.OpenMedia)
+            {
+                foreach (string f in selectedFiles)
+                {
+                    AddNewBrowserTab(new Uri(f).AbsoluteUri);
+                }
+                CloseProtectedFileBrowser();
+            }
+            else if (currentBrowserMode == FileBrowserMode.PreloadNotes)
+            {
+                PreloadNoteFilesAndClose(selectedFiles);
+            }
+        }
+
+        private void ExecuteBrowserPreloadToNotesAction()
+        {
+            List<string> selectedFiles = GetSelectedBrowserFilePaths();
+            if (selectedFiles.Count == 0)
+            {
+                lblBrowserStatus.Text = "Seleziona almeno un file di testo.";
+                return;
+            }
+            PreloadNoteFilesAndClose(selectedFiles);
+        }
+
+        private void PreloadAllNotesFromCurrentBrowserDir()
+        {
+            if (string.IsNullOrEmpty(currentBrowserDir) || !Directory.Exists(currentBrowserDir)) return;
+            List<string> noteFiles = new List<string>();
+            try
+            {
+                string[] files = Directory.GetFiles(currentBrowserDir);
+                Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+                foreach (string f in files)
+                {
+                    if (IsNoteTextFile(f)) noteFiles.Add(f);
+                }
+            }
+            catch { }
+
+            if (noteFiles.Count == 0)
+            {
+                lblBrowserStatus.Text = "Nessun file .txt/.md/.log trovato in questa cartella.";
+                return;
+            }
+            PreloadNoteFilesAndClose(noteFiles);
+        }
+
+        private void PreloadNoteFilesAndClose(List<string> paths)
+        {
+            int count = 0;
+            foreach (string p in paths)
+            {
+                if (PreloadNoteFile(p, true)) count++;
+            }
+            if (count > 0)
+            {
+                CloseProtectedFileBrowser();
+                if (tabNotes != null) tabControl.SelectedTab = tabNotes;
+            }
+            else
+            {
+                lblBrowserStatus.Text = "⚠️ Impossibile leggere i file selezionati.";
+            }
+        }
+
+        // ==============================================================================
+        // GESTIONE LIBRERIA NOTE PRECARICATE IN RAM & RICERCA RAPIDA
+        // ==============================================================================
+        private static bool IsNoteTextFile(string path)
+        {
+            string ext = Path.GetExtension(path).ToLowerInvariant();
+            return ext == ".txt" || ext == ".md" || ext == ".log" || ext == ".csv" ||
+                   ext == ".json" || ext == ".ini" || ext == ".cfg" || ext == ".xml" ||
+                   ext == ".yaml" || ext == ".yml" || ext == ".cs" || ext == ".py";
+        }
+
+        private void RefreshNotesComboBox()
+        {
+            if (cmbLoadedNotes == null) return;
+            isUpdatingNoteUI = true;
+            try
+            {
+                cmbLoadedNotes.Items.Clear();
+                foreach (NoteEntry entry in loadedNotes)
+                {
+                    cmbLoadedNotes.Items.Add(entry.Title);
+                }
+                if (activeNoteIndex >= 0 && activeNoteIndex < cmbLoadedNotes.Items.Count)
+                {
+                    cmbLoadedNotes.SelectedIndex = activeNoteIndex;
+                }
+                if (btnRemoveNote != null)
+                {
+                    btnRemoveNote.Enabled = (activeNoteIndex > 0 && activeNoteIndex < loadedNotes.Count && !loadedNotes[activeNoteIndex].IsBuiltIn);
+                }
+                if (tabNotes != null)
+                {
+                    tabNotes.Text = loadedNotes.Count > 1
+                        ? string.Format("📝 Note ({0})", loadedNotes.Count)
+                        : "📝 Note & Scorciatoie";
+                }
+            }
+            finally
+            {
+                isUpdatingNoteUI = false;
+            }
+        }
+
+        private void SwitchToNote(int index)
+        {
+            if (index < 0 || index >= loadedNotes.Count) return;
+            if (activeNoteIndex >= 0 && activeNoteIndex < loadedNotes.Count)
+            {
+                loadedNotes[activeNoteIndex].Content = txtNotes.Text;
+            }
+            activeNoteIndex = index;
+            lastNoteSearchIndex = 0;
+
+            isUpdatingNoteUI = true;
+            try
+            {
+                txtNotes.Text = loadedNotes[activeNoteIndex].Content ?? "";
+                txtNotes.SelectionStart = 0;
+                txtNotes.SelectionLength = 0;
+            }
+            finally
+            {
+                isUpdatingNoteUI = false;
+            }
+            RefreshNotesComboBox();
+        }
+
+        private void CreateBlankNote()
+        {
+            customNoteCounter++;
+            loadedNotes.Add(new NoteEntry {
+                Title = "📝 Nota " + customNoteCounter,
+                Content = "",
+                SourcePath = null,
+                IsBuiltIn = false
+            });
+            SwitchToNote(loadedNotes.Count - 1);
+            txtNotes.Focus();
+        }
+
+        private void RemoveActiveNote()
+        {
+            if (activeNoteIndex <= 0 || activeNoteIndex >= loadedNotes.Count) return;
+            if (loadedNotes[activeNoteIndex].IsBuiltIn) return;
+            loadedNotes.RemoveAt(activeNoteIndex);
+            int nextIndex = Math.Min(activeNoteIndex, loadedNotes.Count - 1);
+            activeNoteIndex = -1; // Evita di sovrascrivere la nota eliminata in SwitchToNote
+            SwitchToNote(Math.Max(0, nextIndex));
+        }
+
+        private bool PreloadNoteFile(string filePath, bool switchToIt)
+        {
+            try
+            {
+                if (!File.Exists(filePath)) return false;
+                FileInfo fi = new FileInfo(filePath);
+                if (fi.Length > 5 * 1024 * 1024) return false; // Limite sicurezza 5 MB per file di testo
+
+                string content = File.ReadAllText(filePath, System.Text.Encoding.UTF8);
+                string title = "📄 " + Path.GetFileName(filePath);
+
+                for (int i = 0; i < loadedNotes.Count; i++)
+                {
+                    if (!string.IsNullOrEmpty(loadedNotes[i].SourcePath) &&
+                        string.Equals(loadedNotes[i].SourcePath, filePath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        loadedNotes[i].Content = content;
+                        if (switchToIt) SwitchToNote(i);
+                        else RefreshNotesComboBox();
+                        return true;
+                    }
+                }
+
+                loadedNotes.Add(new NoteEntry {
+                    Title = title,
+                    Content = content,
+                    SourcePath = filePath,
+                    IsBuiltIn = false
+                });
+                if (switchToIt)
+                {
+                    SwitchToNote(loadedNotes.Count - 1);
+                }
+                else
+                {
+                    RefreshNotesComboBox();
+                }
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private void AutoPreloadAdjacentNotesFolder()
+        {
+            try
+            {
+                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                string[] candidateDirs = new string[] {
+                    Path.Combine(baseDir, "Note"),
+                    Path.Combine(baseDir, "Notes")
+                };
+                foreach (string dir in candidateDirs)
+                {
+                    if (Directory.Exists(dir))
+                    {
+                        string[] files = Directory.GetFiles(dir);
+                        Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+                        foreach (string f in files)
+                        {
+                            if (IsNoteTextFile(f))
+                            {
+                                PreloadNoteFile(f, false);
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private void FindNextInNotes(string query)
+        {
+            if (txtNotes == null || string.IsNullOrEmpty(query)) return;
+            string text = txtNotes.Text;
+            if (string.IsNullOrEmpty(text)) return;
+
+            int start = Math.Max(0, Math.Min(lastNoteSearchIndex, text.Length));
+            int found = text.IndexOf(query, start, StringComparison.OrdinalIgnoreCase);
+            if (found < 0 && start > 0)
+            {
+                found = text.IndexOf(query, 0, StringComparison.OrdinalIgnoreCase);
+            }
+            if (found >= 0)
+            {
+                txtNotes.Focus();
+                txtNotes.Select(found, query.Length);
+                txtNotes.ScrollToCaret();
+                lastNoteSearchIndex = found + query.Length;
             }
         }
 
@@ -1771,6 +2685,9 @@ namespace PrivateViewerApp
                                 window.chrome.webview.postMessage('OPACITY_FULL');
                             } else if (e.ctrlKey && (e.altKey || e.shiftKey) && (e.key === 'p' || e.key === 'P' || e.keyCode === 80)) {
                                 window.chrome.webview.postMessage('TOGGLE_SHOW');
+                            } else if (e.ctrlKey && !e.altKey && !e.shiftKey && (e.key === 'o' || e.key === 'O' || e.keyCode === 79)) {
+                                e.preventDefault();
+                                window.chrome.webview.postMessage('OPEN_PROTECTED_FILE');
                             }
                         }, true);
                     ");
@@ -1781,7 +2698,10 @@ namespace PrivateViewerApp
                             string msg = args.TryGetWebMessageAsString();
                             if (msg == "BOSS_KEY_ESC")
                             {
-                                this.BeginInvoke((Action)(() => HideToTray()));
+                                this.BeginInvoke((Action)(() => {
+                                    if (pnlFileBrowser != null && pnlFileBrowser.Visible) CloseProtectedFileBrowser();
+                                    else HideToTray();
+                                }));
                             }
                             else if (msg == "PANIC_EXIT")
                             {
@@ -1806,6 +2726,10 @@ namespace PrivateViewerApp
                             else if (msg == "TOGGLE_SHOW")
                             {
                                 this.BeginInvoke((Action)(() => ToggleWindowFromTray()));
+                            }
+                            else if (msg == "OPEN_PROTECTED_FILE")
+                            {
+                                this.BeginInvoke((Action)(() => OpenProtectedFileBrowser(FileBrowserMode.OpenMedia)));
                             }
                         }
                         catch { }
@@ -2020,12 +2944,24 @@ namespace PrivateViewerApp
             tabControl.SelectedIndex = nextIdx;
         }
 
+        private TextBox GetFocusedTextBox()
+        {
+            Control c = this;
+            while (c is ContainerControl)
+            {
+                Control inner = ((ContainerControl)c).ActiveControl;
+                if (inner == null || inner == c) break;
+                c = inner;
+            }
+            return c as TextBox;
+        }
+
         // ==============================================================================
         // GESTIONE SCORCIATOIE DA TASTIERA GLOBALI (Senza conflitti con scorciatoie di Windows)
         // ==============================================================================
         private bool HandleShortcutKey(Keys key, bool ctrl, bool shift, bool alt, bool fromWebView)
         {
-            // Boss Key: ESC (non chiude forzatamente se è aperto un menu o una finestra modale FileDialog)
+            // Boss Key: ESC (chiude prima menu o browser file interno, poi nasconde nella tray)
             if (key == Keys.Escape)
             {
                 if (tabContextMenu != null && tabContextMenu.Visible)
@@ -2038,6 +2974,11 @@ namespace PrivateViewerApp
                     trayMenu.Close();
                     return true;
                 }
+                if (pnlFileBrowser != null && pnlFileBrowser.Visible)
+                {
+                    CloseProtectedFileBrowser();
+                    return true;
+                }
                 if (Form.ActiveForm == this)
                 {
                     HideToTray();
@@ -2046,11 +2987,15 @@ namespace PrivateViewerApp
                 return false;
             }
 
-            // Ctrl + A in Note Private (WinForms multiline TextBox non lo gestisce nativamente in .NET 4.x)
-            if (!fromWebView && txtNotes != null && txtNotes.Focused && key == Keys.A && ctrl && !alt && !shift)
+            // Ctrl + A in qualsiasi TextBox WinForms (Note, Ricerca, URL, Browser File)
+            if (!fromWebView && key == Keys.A && ctrl && !alt && !shift)
             {
-                txtNotes.SelectAll();
-                return true;
+                TextBox focusedTb = GetFocusedTextBox();
+                if (focusedTb != null)
+                {
+                    focusedTb.SelectAll();
+                    return true;
+                }
             }
 
             // Panic Exit: Ctrl + Alt + Q oppure Ctrl + Shift + Q
@@ -2128,6 +3073,26 @@ namespace PrivateViewerApp
                 {
                     CloseCurrentBrowserTab();
                     return true;
+                }
+                if (key == Keys.O && !shift)
+                {
+                    OpenProtectedFileBrowser(FileBrowserMode.OpenMedia);
+                    return true;
+                }
+                if (!fromWebView && key == Keys.F && !shift)
+                {
+                    if (pnlFileBrowser != null && pnlFileBrowser.Visible && txtBrowserSearch != null)
+                    {
+                        txtBrowserSearch.Focus();
+                        txtBrowserSearch.SelectAll();
+                        return true;
+                    }
+                    if (tabControl != null && tabControl.SelectedTab == tabNotes && txtNoteSearch != null)
+                    {
+                        txtNoteSearch.Focus();
+                        txtNoteSearch.SelectAll();
+                        return true;
+                    }
                 }
                 if (key == Keys.Tab)
                 {
