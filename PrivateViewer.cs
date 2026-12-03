@@ -627,7 +627,7 @@ namespace PrivateViewerApp
             pnlOpacity.BorderStyle = BorderStyle.FixedSingle;
 
             lblOpacity = new Label();
-            lblOpacity.Text = "Opacità: 85%";
+            lblOpacity.Text = "Opacità: 5%";
             lblOpacity.ForeColor = Color.FromArgb(0, 220, 255);
             lblOpacity.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
             lblOpacity.AutoSize = true;
@@ -636,7 +636,7 @@ namespace PrivateViewerApp
             tbOpacity = new TrackBar();
             tbOpacity.Minimum = 0; // Trasparenza totale supportata fino a 0%
             tbOpacity.Maximum = 100;
-            tbOpacity.Value = 85;
+            tbOpacity.Value = 5;
             tbOpacity.TickStyle = TickStyle.None;
             tbOpacity.Size = new Size(100, 30);
             tbOpacity.Location = new Point(96, 6);
@@ -3096,7 +3096,7 @@ namespace PrivateViewerApp
             ShowWindow(this.Handle, SW_SHOW);
             if (tbOpacity != null && tbOpacity.Value == 0)
             {
-                SetOpacityExplicit(85);
+                SetOpacityExplicit(5);
             }
             else if (tbOpacity != null)
             {
@@ -3104,7 +3104,7 @@ namespace PrivateViewerApp
             }
             else
             {
-                this.Opacity = 0.85;
+                this.Opacity = 0.05;
             }
             UpdateToolbarResponsive(this.ClientSize.Width, true);
             SetForegroundWindow(this.Handle);
