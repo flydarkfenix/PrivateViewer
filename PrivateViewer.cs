@@ -301,6 +301,12 @@ namespace PrivateViewerApp
         [DllImport("user32.dll")]
         private static extern bool SetForegroundWindow(IntPtr hWnd);
 
+        [DllImport("user32.dll")]
+        private static extern IntPtr SetCapture(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool ReleaseCapture();
+
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
@@ -536,6 +542,9 @@ namespace PrivateViewerApp
         private int lastResponsiveTier = -1;
         private string lastWebShortcutAction = null;
         private long lastWebShortcutTicks = 0;
+        private bool isCustomMoving = false;
+        private Point dragAnchorScreen;
+        private Point dragStartFormLoc;
         private Font fontOpacityNormal = new Font("Segoe UI", 8.5f, FontStyle.Bold);
         private Font fontOpacitySmall = new Font("Segoe UI", 8.0f, FontStyle.Bold);
 
@@ -601,6 +610,7 @@ namespace PrivateViewerApp
             toolTip = new ToolTip();
             toolTip.AutoPopDelay = 4000;
             toolTip.InitialDelay = 400;
+            toolTip.Active = false; // Evita finestre tooltip bianche di sistema non protette da cattura schermo
 
             // Installa message filter globale per Boss Key (ESC), Ctrl+M, Ctrl+T/W, F11
             Application.AddMessageFilter(this);
@@ -1180,6 +1190,7 @@ namespace PrivateViewerApp
         private void SetupTabContextMenu()
         {
             tabContextMenu = new ContextMenuStrip();
+            tabContextMenu.Opened += (s, e) => { ProtectHwnd(tabContextMenu.Handle); };
             tabContextMenu.Items.Add("➕ Nuova Scheda (Ctrl+T)", null, (s, e) => AddNewBrowserTab("https://www.google.com"));
             tabContextMenu.Items.Add("📄 Duplica Scheda", null, (s, e) => {
                 if (contextTargetTab != null && !IsStaticNonBrowserTab(contextTargetTab))
@@ -2906,6 +2917,7 @@ namespace PrivateViewerApp
                     if (HandleShortcutKey(e.KeyCode, ctrl, shift, alt, true))
                     {
                         e.Handled = true;
+                        e.SuppressKeyPress = true;
                     }
                 };
 
@@ -3045,6 +3057,17 @@ namespace PrivateViewerApp
             return btn;
         }
 
+        private bool ProtectHwnd(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return false;
+            bool ok = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+            if (!ok)
+            {
+                ok = SetWindowDisplayAffinity(hwnd, WDA_MONITOR);
+            }
+            return ok;
+        }
+
         private void ApplyProtection(bool enable)
         {
             if (!enable)
@@ -3057,12 +3080,8 @@ namespace PrivateViewerApp
             }
 
             // 1. Tenta WDA_EXCLUDEFROMCAPTURE (Windows 10 2004+ / Windows 11 - trasparente)
-            bool ok = SetWindowDisplayAffinity(this.Handle, WDA_EXCLUDEFROMCAPTURE);
-            if (!ok)
-            {
-                // 2. Fallback su WDA_MONITOR (Windows 7/8/10 LTSC/scuola/VM - schermo nero alla cattura)
-                ok = SetWindowDisplayAffinity(this.Handle, WDA_MONITOR);
-            }
+            // 2. Fallback su WDA_MONITOR (Windows 7/8/10 LTSC/scuola/VM - schermo nero alla cattura)
+            bool ok = ProtectHwnd(this.Handle);
 
             if (ok)
             {
@@ -3596,6 +3615,30 @@ namespace PrivateViewerApp
 
         protected override void WndProc(ref Message m)
         {
+            // Trascinamento diretto della barra del titolo senza contorno di sistema / Aero Snap visibile
+            if (m.Msg == 0x00A1 && m.WParam.ToInt32() == 2) // WM_NCLBUTTONDOWN + HTCAPTION
+            {
+                isCustomMoving = true;
+                dragAnchorScreen = Control.MousePosition;
+                dragStartFormLoc = this.Location;
+                SetCapture(this.Handle);
+                return;
+            }
+            if (isCustomMoving && m.Msg == 0x0200) // WM_MOUSEMOVE
+            {
+                Point cur = Control.MousePosition;
+                this.Location = new Point(
+                    dragStartFormLoc.X + (cur.X - dragAnchorScreen.X),
+                    dragStartFormLoc.Y + (cur.Y - dragAnchorScreen.Y)
+                );
+                return;
+            }
+            if (isCustomMoving && (m.Msg == 0x0202 || m.Msg == 0x0215)) // WM_LBUTTONUP / WM_CAPTURECHANGED
+            {
+                isCustomMoving = false;
+                ReleaseCapture();
+                return;
+            }
             if (WM_SHOW_FIRST_INSTANCE != 0 && (uint)m.Msg == WM_SHOW_FIRST_INSTANCE)
             {
                 RestoreWindow();
