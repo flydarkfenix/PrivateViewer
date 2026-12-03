@@ -81,8 +81,7 @@ namespace PrivateViewerApp
             "// 👁️ TRASPARENZA & VISIBILITÀ (0% - 100%):\r\n" +
             "//   • Ctrl + Alt + 0    : Opacità 0% (Completamente invisibile ma attiva e trasparente)\r\n" +
             "//   • Ctrl + Alt + 9    : Opacità 100% (Ripristino visibilità piena della finestra)\r\n" +
-            "//   • Ctrl + Freccia Su : Aumenta l'opacità del +5%\r\n" +
-            "//   • Ctrl + Freccia Giù: Diminuisce l'opacità del -5%\r\n" +
+            "//   • Ctrl + ↑ / ↓ (+/-): Aumenta o diminuisce l'opacità del 5%\r\n" +
             "//   • Slider Opacità    : Regolazione fluida continua da 0% a 100%\r\n" +
             "//\r\n" +
             "// 🖱️ INTERAZIONE & CLIC-ATTRAVERSO:\r\n" +
@@ -90,15 +89,16 @@ namespace PrivateViewerApp
             "//\r\n" +
             "// 🖥️ NAVIGAZIONE & SCHERMO:\r\n" +
             "//   • Ctrl + Shift + D  : Dark Mode forzata universale su tutte le pagine web\r\n" +
-            "//   • Ctrl + M          : Nascondi / Mostra la barra comandi superiore (Zen Mode)\r\n" +
+            "//   • Ctrl + M (o F1)   : Nascondi / Mostra la barra comandi superiore (Zen Mode)\r\n" +
             "//   • Ctrl + Shift + M  : Finestra minuscola / compatta (Picture-in-Picture)\r\n" +
             "//   • F11               : Schermo Intero On/Off\r\n" +
             "//\r\n" +
-            "// 📑 GESTIONE SCHEDE (STILE CHROME):\r\n" +
+            "// 📑 GESTIONE SCHEDE & NOTE:\r\n" +
             "//   • Ctrl + T          : Nuova scheda web protetta\r\n" +
             "//   • Ctrl + W          : Chiudi la scheda corrente\r\n" +
             "//   • Ctrl + Tab        : Passa alla scheda successiva\r\n" +
             "//   • Ctrl + Shift + Tab: Passa alla scheda precedente\r\n" +
+            "//   • Ctrl + A (Note)   : Seleziona tutto il testo nelle note\r\n" +
             "//   • Tasto Centrale    : Fai clic con la rotellina su una scheda per chiuderla\r\n" +
             "//   • Trascina Schede   : Sposta e riordina le linguette a piacimento\r\n" +
             "//   • Tasto [+]         : Apri una nuova scheda a destra\r\n" +
@@ -306,6 +306,9 @@ namespace PrivateViewerApp
         private bool isProtected = true;
         private bool allowShowDisplay = false; // Avvio 100% invisibile / nascosto di default
         private bool isFirstTabCreated = false;
+        private int lastResponsiveTier = -1;
+        private Font fontOpacityNormal = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+        private Font fontOpacitySmall = new Font("Segoe UI", 8.0f, FontStyle.Bold);
 
         protected override void SetVisibleCore(bool value)
         {
@@ -624,28 +627,31 @@ namespace PrivateViewerApp
             tabNotes = new TabPage("📝 Note & Scorciatoie");
             tabNotes.BackColor = Color.FromArgb(20, 20, 20);
 
-            Panel notesToolbar = new Panel();
+            FlowLayoutPanel notesToolbar = new FlowLayoutPanel();
             notesToolbar.Dock = DockStyle.Top;
-            notesToolbar.Height = 34;
+            notesToolbar.Height = 36;
+            notesToolbar.WrapContents = false;
+            notesToolbar.AutoScroll = false;
             notesToolbar.BackColor = Color.FromArgb(30, 30, 30);
-            notesToolbar.Padding = new Padding(4);
+            notesToolbar.Padding = new Padding(4, 3, 4, 3);
 
-            Button btnSaveNotes = CreateToolbarButton("💾 Salva su File", 105, 26, Color.FromArgb(55, 55, 55), "Salva le note in un file .txt");
+            Button btnSaveNotes = CreateToolbarButton("💾 Salva su File", 115, 26, Color.FromArgb(55, 55, 55), "Salva le note in un file .txt");
             btnSaveNotes.Click += (s, e) => {
                 using (SaveFileDialog sfd = new SaveFileDialog())
                 {
                     sfd.Filter = "Text Files (*.txt)|*.txt";
+                    sfd.FileName = "appunti_privateviewer.txt";
                     if (sfd.ShowDialog() == DialogResult.OK)
                     {
-                        try { File.WriteAllText(sfd.FileName, txtNotes.Text); } catch { }
+                        try { File.WriteAllText(sfd.FileName, txtNotes.Text, System.Text.Encoding.UTF8); } catch { }
                     }
                 }
             };
 
-            Button btnClearNotes = CreateToolbarButton("🗑️ Pulisci Note", 95, 26, Color.FromArgb(55, 55, 55), "Cancella gli appunti");
+            Button btnClearNotes = CreateToolbarButton("🗑️ Pulisci Note", 105, 26, Color.FromArgb(55, 55, 55), "Cancella gli appunti");
             btnClearNotes.Click += (s, e) => { txtNotes.Clear(); };
 
-            Button btnResetGuide = CreateToolbarButton("📋 Ripristina Scorciatoie", 155, 26, Color.FromArgb(45, 45, 45), "Ripristina la guida e le scorciatoie di default");
+            Button btnResetGuide = CreateToolbarButton("📋 Ripristina Scorciatoie", 165, 26, Color.FromArgb(45, 45, 45), "Ripristina la guida e le scorciatoie di default");
             btnResetGuide.Click += (s, e) => { txtNotes.Text = DEFAULT_NOTES_CONTENT; };
 
             notesToolbar.Controls.Add(btnSaveNotes);
@@ -728,7 +734,7 @@ namespace PrivateViewerApp
                     AddNewBrowserTab("https://www.google.com", false);
                 }
                 if (tabNotes != null) tabControl.SelectedTab = tabNotes;
-                UpdateToolbarResponsive(this.ClientSize.Width);
+                UpdateToolbarResponsive(this.ClientSize.Width, true);
             };
         }
 
@@ -964,9 +970,14 @@ namespace PrivateViewerApp
         // ==============================================================================
         public void ToggleMenuVisibility()
         {
+            if (isFullScreen)
+            {
+                ToggleFullScreen();
+            }
             isMenuHidden = !isMenuHidden;
             topPanel.Visible = !isMenuHidden;
             pnlMiniBar.Visible = isMenuHidden;
+            UpdateToolbarResponsive(this.ClientSize.Width, true);
         }
 
         public void ToggleFullScreen()
@@ -1059,7 +1070,7 @@ namespace PrivateViewerApp
                     {
                         this.Size = prevNormalSize;
                     }
-                    UpdateToolbarResponsive(this.ClientSize.Width);
+                    UpdateToolbarResponsive(this.ClientSize.Width, true);
 
                     if (btnMiniMode != null)
                     {
@@ -1129,7 +1140,7 @@ namespace PrivateViewerApp
                 }
                 toolTip.SetToolTip(btnClickThrough, "Attiva modalità Clic-Attraverso (Ctrl+Alt+X): i clic attraversano la finestra");
             }
-            UpdateToolbarResponsive(this.ClientSize.Width);
+            UpdateToolbarResponsive(this.ClientSize.Width, true);
         }
 
         public void PanicExit()
@@ -1188,7 +1199,7 @@ namespace PrivateViewerApp
             {
                 btnDarkMode.BackColor = isForcedDark ? Color.FromArgb(20, 90, 160) : Color.FromArgb(48, 48, 48);
             }
-            UpdateToolbarResponsive(this.ClientSize.Width);
+            UpdateToolbarResponsive(this.ClientSize.Width, true);
         }
 
         private void ApplyDarkModeToTab(WebView2 wv, bool enable)
@@ -1249,9 +1260,9 @@ namespace PrivateViewerApp
         private void SetupTrayIcon()
         {
             trayMenu = new ContextMenuStrip();
-            var itemShow = trayMenu.Items.Add("Mostra PrivateViewer", null, (s, e) => RestoreWindow());
+            var itemShow = trayMenu.Items.Add("Mostra PrivateViewer (Ctrl+Alt+P)", null, (s, e) => RestoreWindow());
             itemShow.Font = new Font(trayMenu.Font, FontStyle.Bold);
-            trayMenu.Items.Add("Nascondi nella Tray (Boss Key)", null, (s, e) => HideToTray());
+            trayMenu.Items.Add("Nascondi nella Tray (ESC)", null, (s, e) => HideToTray());
             trayMenu.Items.Add(new ToolStripSeparator());
             trayMenu.Items.Add("Schermata Minuscola On/Off (Ctrl+Shift+M)", null, (s, e) => {
                 RestoreWindow();
@@ -1321,267 +1332,153 @@ namespace PrivateViewerApp
         // RIDIMENSIONAMENTO RESPONSIVE OTTIMIZZATO DELLA BARRA COMANDI & STRUMENTI
         // Proporziona icone, testo e pulsanti con 4 breakpoint fino a 320px
         // ==============================================================================
+        private void SetToolbarItem(Button btn, string text, int width, int horizontalMargin)
+        {
+            if (btn == null) return;
+            btn.Text = text;
+            btn.Width = width;
+            btn.Margin = new Padding(horizontalMargin, 4, horizontalMargin, 4);
+        }
+
         private void UpdateToolbarResponsive(int width)
+        {
+            UpdateToolbarResponsive(width, false);
+        }
+
+        private void UpdateToolbarResponsive(int width, bool forceUpdate)
         {
             if (topPanel == null || flowTopLeft == null || btnToggleAffinity == null) return;
             if (isMiniMode) return;
 
-            // Breakpoint 1: Desktop esteso (width >= 980)
-            if (width >= 980)
+            int mainTier = width >= 980 ? 1 : (width >= 720 ? 2 : (width >= 480 ? 3 : 4));
+            int miniTier = width < 540 ? 0 : (width < 800 ? 1 : 2);
+            int compositeTier = mainTier * 10 + miniTier;
+
+            if (!forceUpdate && compositeTier == lastResponsiveTier) return;
+            lastResponsiveTier = compositeTier;
+
+            topPanel.SuspendLayout();
+            try
             {
-                if (lblTitle != null)
+                if (mainTier == 1) // Desktop esteso (width >= 980)
                 {
-                    lblTitle.Visible = true;
-                    lblTitle.Text = "🛡️ PrivateViewer";
-                }
-
-                btnToggleAffinity.Text = isProtected ? "🛡️ Protetto" : "⚠️ Non Protetto";
-                btnToggleAffinity.Width = 115;
-                btnToggleAffinity.Margin = new Padding(3, 4, 3, 4);
-
-                btnOpenFile.Text = "📂 File / PDF";
-                btnOpenFile.Width = 95;
-                btnOpenFile.Margin = new Padding(3, 4, 3, 4);
-
-                btnClickThrough.Text = isClickThrough ? "🖱️ Clic Passa [ON]" : "🖱️ Clic-Passa";
-                btnClickThrough.Width = 110;
-                btnClickThrough.Margin = new Padding(3, 4, 3, 4);
-
-                btnDarkMode.Text = isForcedDark ? "🌙 Dark [ON]" : "☀️ Dark [OFF]";
-                btnDarkMode.Width = 100;
-                btnDarkMode.Margin = new Padding(3, 4, 3, 4);
-
-                btnPanic.Text = "🚨 Panic";
-                btnPanic.Width = 80;
-                btnPanic.Margin = new Padding(3, 4, 3, 4);
-
-                btnToggleMenu.Text = "▲ Nascondi";
-                btnToggleMenu.Width = 85;
-                btnToggleMenu.Margin = new Padding(3, 4, 3, 4);
-
-                btnMiniMode.Text = "🔍 Minuscola";
-                btnMiniMode.Width = 90;
-                btnMiniMode.Margin = new Padding(3, 4, 3, 4);
-
-                if (chkAlwaysOnTop != null)
-                {
-                    chkAlwaysOnTop.Visible = true;
-                    chkAlwaysOnTop.Text = "Sempre in primo";
-                }
-                if (chkHideTaskbar != null)
-                {
-                    chkHideTaskbar.Visible = true;
-                    chkHideTaskbar.Text = "👻 Stealth";
-                }
-
-                if (pnlOpacity != null)
-                {
-                    pnlOpacity.Width = 205;
-                    if (lblOpacity != null)
+                    if (lblTitle != null)
                     {
-                        lblOpacity.Visible = true;
-                        lblOpacity.Location = new Point(4, 10);
-                        lblOpacity.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+                        lblTitle.Visible = true;
+                        lblTitle.Text = "🛡️ PrivateViewer";
                     }
-                    if (tbOpacity != null)
+
+                    SetToolbarItem(btnToggleAffinity, isProtected ? "🛡️ Protetto" : "⚠️ Non Protetto", 115, 3);
+                    SetToolbarItem(btnOpenFile, "📂 File / PDF", 95, 3);
+                    SetToolbarItem(btnClickThrough, isClickThrough ? "🖱️ Clic Passa [ON]" : "🖱️ Clic-Passa", 110, 3);
+                    SetToolbarItem(btnDarkMode, isForcedDark ? "🌙 Dark [ON]" : "☀️ Dark [OFF]", 100, 3);
+                    SetToolbarItem(btnPanic, "🚨 Panic", 80, 3);
+                    SetToolbarItem(btnToggleMenu, "▲ Nascondi", 85, 3);
+                    SetToolbarItem(btnMiniMode, "🔍 Minuscola", 90, 3);
+
+                    if (chkAlwaysOnTop != null) { chkAlwaysOnTop.Visible = true; chkAlwaysOnTop.Text = "Sempre in primo"; }
+                    if (chkHideTaskbar != null) { chkHideTaskbar.Visible = true; chkHideTaskbar.Text = "👻 Stealth"; }
+
+                    if (pnlOpacity != null)
                     {
-                        tbOpacity.Size = new Size(100, 30);
-                        tbOpacity.Location = new Point(96, 6);
+                        pnlOpacity.Width = 205;
+                        if (lblOpacity != null) { lblOpacity.Visible = true; lblOpacity.Location = new Point(4, 10); lblOpacity.Font = fontOpacityNormal; }
+                        if (tbOpacity != null) { tbOpacity.Size = new Size(100, 30); tbOpacity.Location = new Point(96, 6); }
+                    }
+
+                    if (lblFooterStatus != null)
+                    {
+                        lblFooterStatus.Visible = true;
+                        lblFooterStatus.Text = isClickThrough ?
+                            "🖱️ Clic-Attraverso ATTIVO: i clic passano alle finestre sotto | Premi [Ctrl+Alt+X] per disattivare" :
+                            "🔒 Trascina le schede per riordinarle | Click rotellina per chiudere | Trascina file/PDF per aprirli";
                     }
                 }
-
-                if (lblFooterStatus != null)
+                else if (mainTier == 2) // Finestra media (720 <= width < 980)
                 {
-                    lblFooterStatus.Visible = true;
-                    lblFooterStatus.Text = isClickThrough ?
-                        "🖱️ Clic-Attraverso ATTIVO: i clic passano alle finestre sotto | Premi [Ctrl+Alt+X] per disattivare" :
-                        "🔒 Trascina le schede per riordinarle | Click rotellina per chiudere | Trascina file/PDF per aprirli";
+                    if (lblTitle != null) lblTitle.Visible = false;
+
+                    SetToolbarItem(btnToggleAffinity, isProtected ? "🛡️ Protetto" : "⚠️ Off", 88, 2);
+                    SetToolbarItem(btnOpenFile, "📂 File", 65, 2);
+                    SetToolbarItem(btnClickThrough, isClickThrough ? "🖱️ ON" : "🖱️ Clic", 72, 2);
+                    SetToolbarItem(btnDarkMode, isForcedDark ? "🌙 ON" : "☀️ OFF", 72, 2);
+                    SetToolbarItem(btnPanic, "🚨 Panic", 70, 2);
+                    SetToolbarItem(btnToggleMenu, "▲ Barra", 68, 2);
+                    SetToolbarItem(btnMiniMode, "🔍 Mini", 68, 2);
+
+                    if (chkAlwaysOnTop != null) { chkAlwaysOnTop.Visible = true; chkAlwaysOnTop.Text = "📌 Top"; }
+                    if (chkHideTaskbar != null) { chkHideTaskbar.Visible = true; chkHideTaskbar.Text = "👻"; }
+
+                    if (pnlOpacity != null)
+                    {
+                        pnlOpacity.Width = 150;
+                        if (lblOpacity != null) { lblOpacity.Visible = true; lblOpacity.Location = new Point(2, 10); lblOpacity.Font = fontOpacitySmall; }
+                        if (tbOpacity != null) { tbOpacity.Size = new Size(72, 30); tbOpacity.Location = new Point(74, 6); }
+                    }
+
+                    if (lblFooterStatus != null)
+                    {
+                        lblFooterStatus.Visible = true;
+                        lblFooterStatus.Text = isClickThrough ?
+                            "🖱️ Clic-Attraverso ATTIVO [Ctrl+Alt+X]" :
+                            "🔒 Schede Chrome-like | Trascina file/PDF";
+                    }
+                }
+                else // Breakpoint 3 (480-719) & Breakpoint 4 (<480 fino a 320): solo icone
+                {
+                    bool compact = (mainTier == 3);
+                    int btnWidth = compact ? 36 : 28;
+                    int margin = compact ? 2 : 1;
+
+                    if (lblTitle != null) lblTitle.Visible = false;
+
+                    SetToolbarItem(btnToggleAffinity, isProtected ? "🛡️" : "⚠️", btnWidth, margin);
+                    SetToolbarItem(btnOpenFile, "📂", btnWidth, margin);
+                    SetToolbarItem(btnClickThrough, "🖱️", btnWidth, margin);
+                    SetToolbarItem(btnDarkMode, isForcedDark ? "🌙" : "☀️", btnWidth, margin);
+                    SetToolbarItem(btnPanic, "🚨", btnWidth, margin);
+                    SetToolbarItem(btnToggleMenu, "▲", btnWidth, margin);
+                    SetToolbarItem(btnMiniMode, "🔍", btnWidth, margin);
+
+                    if (chkAlwaysOnTop != null) chkAlwaysOnTop.Visible = false;
+                    if (chkHideTaskbar != null) chkHideTaskbar.Visible = false;
+
+                    if (pnlOpacity != null)
+                    {
+                        pnlOpacity.Width = compact ? 110 : 85;
+                        if (lblOpacity != null) lblOpacity.Visible = false;
+                        if (tbOpacity != null)
+                        {
+                            tbOpacity.Size = new Size(compact ? 98 : 74, 30);
+                            tbOpacity.Location = new Point(compact ? 6 : 5, 6);
+                        }
+                    }
+
+                    if (lblFooterStatus != null) lblFooterStatus.Visible = false;
+                }
+
+                // Barra ridotta secondaria (MiniBar quando menu principale è nascosto)
+                if (pnlMiniBar != null && lblMiniShortcuts != null)
+                {
+                    if (miniTier == 0)
+                    {
+                        lblMiniShortcuts.Visible = false;
+                    }
+                    else if (miniTier == 1)
+                    {
+                        lblMiniShortcuts.Visible = true;
+                        lblMiniShortcuts.Text = "💡 [Ctrl+M] Barra | [Ctrl+Alt+Q] Panic | [Ctrl+Alt+P] Finestra";
+                    }
+                    else
+                    {
+                        lblMiniShortcuts.Visible = true;
+                        lblMiniShortcuts.Text = "💡 [Ctrl+M] Barra | [Ctrl+Alt+Q] Panic | [Ctrl+Alt+P] Mostra/Nascondi | [Ctrl+Alt+X] Clic | [Ctrl+Shift+D] Dark | [Ctrl+Alt+0] 0%";
+                    }
                 }
             }
-            // Breakpoint 2: Finestra media (720 <= width < 980)
-            else if (width >= 720)
+            finally
             {
-                if (lblTitle != null) lblTitle.Visible = false;
-
-                btnToggleAffinity.Text = isProtected ? "🛡️ Protetto" : "⚠️ Off";
-                btnToggleAffinity.Width = 88;
-                btnToggleAffinity.Margin = new Padding(2, 4, 2, 4);
-
-                btnOpenFile.Text = "📂 File";
-                btnOpenFile.Width = 65;
-                btnOpenFile.Margin = new Padding(2, 4, 2, 4);
-
-                btnClickThrough.Text = isClickThrough ? "🖱️ ON" : "🖱️ Clic";
-                btnClickThrough.Width = 72;
-                btnClickThrough.Margin = new Padding(2, 4, 2, 4);
-
-                btnDarkMode.Text = isForcedDark ? "🌙 ON" : "☀️ OFF";
-                btnDarkMode.Width = 72;
-                btnDarkMode.Margin = new Padding(2, 4, 2, 4);
-
-                btnPanic.Text = "🚨 Panic";
-                btnPanic.Width = 70;
-                btnPanic.Margin = new Padding(2, 4, 2, 4);
-
-                btnToggleMenu.Text = "▲ Barra";
-                btnToggleMenu.Width = 68;
-                btnToggleMenu.Margin = new Padding(2, 4, 2, 4);
-
-                btnMiniMode.Text = "🔍 Mini";
-                btnMiniMode.Width = 68;
-                btnMiniMode.Margin = new Padding(2, 4, 2, 4);
-
-                if (chkAlwaysOnTop != null)
-                {
-                    chkAlwaysOnTop.Visible = true;
-                    chkAlwaysOnTop.Text = "📌 Top";
-                }
-                if (chkHideTaskbar != null)
-                {
-                    chkHideTaskbar.Visible = true;
-                    chkHideTaskbar.Text = "👻";
-                }
-
-                if (pnlOpacity != null)
-                {
-                    pnlOpacity.Width = 150;
-                    if (lblOpacity != null)
-                    {
-                        lblOpacity.Visible = true;
-                        lblOpacity.Location = new Point(2, 10);
-                        lblOpacity.Font = new Font("Segoe UI", 8.0f, FontStyle.Bold);
-                    }
-                    if (tbOpacity != null)
-                    {
-                        tbOpacity.Size = new Size(72, 30);
-                        tbOpacity.Location = new Point(74, 6);
-                    }
-                }
-
-                if (lblFooterStatus != null)
-                {
-                    lblFooterStatus.Visible = true;
-                    lblFooterStatus.Text = isClickThrough ?
-                        "🖱️ Clic-Attraverso ATTIVO [Ctrl+Alt+X]" :
-                        "🔒 Schede Chrome-like | Trascina file/PDF";
-                }
-            }
-            // Breakpoint 3: Finestra compatta a icone (480 <= width < 720)
-            else if (width >= 480)
-            {
-                if (lblTitle != null) lblTitle.Visible = false;
-
-                btnToggleAffinity.Text = isProtected ? "🛡️" : "⚠️";
-                btnToggleAffinity.Width = 36;
-                btnToggleAffinity.Margin = new Padding(2, 4, 2, 4);
-
-                btnOpenFile.Text = "📂";
-                btnOpenFile.Width = 36;
-                btnOpenFile.Margin = new Padding(2, 4, 2, 4);
-
-                btnClickThrough.Text = "🖱️";
-                btnClickThrough.Width = 36;
-                btnClickThrough.Margin = new Padding(2, 4, 2, 4);
-
-                btnDarkMode.Text = isForcedDark ? "🌙" : "☀️";
-                btnDarkMode.Width = 36;
-                btnDarkMode.Margin = new Padding(2, 4, 2, 4);
-
-                btnPanic.Text = "🚨";
-                btnPanic.Width = 36;
-                btnPanic.Margin = new Padding(2, 4, 2, 4);
-
-                btnToggleMenu.Text = "▲";
-                btnToggleMenu.Width = 36;
-                btnToggleMenu.Margin = new Padding(2, 4, 2, 4);
-
-                btnMiniMode.Text = "🔍";
-                btnMiniMode.Width = 36;
-                btnMiniMode.Margin = new Padding(2, 4, 2, 4);
-
-                if (chkAlwaysOnTop != null) chkAlwaysOnTop.Visible = false;
-                if (chkHideTaskbar != null) chkHideTaskbar.Visible = false;
-
-                if (pnlOpacity != null)
-                {
-                    pnlOpacity.Width = 110;
-                    if (lblOpacity != null) lblOpacity.Visible = false;
-                    if (tbOpacity != null)
-                    {
-                        tbOpacity.Size = new Size(98, 30);
-                        tbOpacity.Location = new Point(6, 6);
-                    }
-                }
-
-                if (lblFooterStatus != null) lblFooterStatus.Visible = false;
-            }
-            // Breakpoint 4: Finestra micro / card minima (< 480 fino a 320)
-            else
-            {
-                if (lblTitle != null) lblTitle.Visible = false;
-
-                btnToggleAffinity.Text = isProtected ? "🛡️" : "⚠️";
-                btnToggleAffinity.Width = 28;
-                btnToggleAffinity.Margin = new Padding(1, 4, 1, 4);
-
-                btnOpenFile.Text = "📂";
-                btnOpenFile.Width = 28;
-                btnOpenFile.Margin = new Padding(1, 4, 1, 4);
-
-                btnClickThrough.Text = "🖱️";
-                btnClickThrough.Width = 28;
-                btnClickThrough.Margin = new Padding(1, 4, 1, 4);
-
-                btnDarkMode.Text = isForcedDark ? "🌙" : "☀️";
-                btnDarkMode.Width = 28;
-                btnDarkMode.Margin = new Padding(1, 4, 1, 4);
-
-                btnPanic.Text = "🚨";
-                btnPanic.Width = 28;
-                btnPanic.Margin = new Padding(1, 4, 1, 4);
-
-                btnToggleMenu.Text = "▲";
-                btnToggleMenu.Width = 28;
-                btnToggleMenu.Margin = new Padding(1, 4, 1, 4);
-
-                btnMiniMode.Text = "🔍";
-                btnMiniMode.Width = 28;
-                btnMiniMode.Margin = new Padding(1, 4, 1, 4);
-
-                if (chkAlwaysOnTop != null) chkAlwaysOnTop.Visible = false;
-                if (chkHideTaskbar != null) chkHideTaskbar.Visible = false;
-
-                if (pnlOpacity != null)
-                {
-                    pnlOpacity.Width = 85;
-                    if (lblOpacity != null) lblOpacity.Visible = false;
-                    if (tbOpacity != null)
-                    {
-                        tbOpacity.Size = new Size(74, 30);
-                        tbOpacity.Location = new Point(5, 6);
-                    }
-                }
-
-                if (lblFooterStatus != null) lblFooterStatus.Visible = false;
-            }
-
-            // Barra ridotta secondaria (MiniBar quando menu principale è nascosto)
-            if (pnlMiniBar != null && lblMiniShortcuts != null)
-            {
-                if (width < 540)
-                {
-                    lblMiniShortcuts.Visible = false;
-                }
-                else if (width < 800)
-                {
-                    lblMiniShortcuts.Visible = true;
-                    lblMiniShortcuts.Text = "💡 [Ctrl+M] Barra | [Ctrl+Alt+Q] Panic | [Ctrl+Alt+P] Finestra";
-                }
-                else
-                {
-                    lblMiniShortcuts.Visible = true;
-                    lblMiniShortcuts.Text = "💡 [Ctrl+M] Barra | [Ctrl+Alt+Q] Panic | [Ctrl+Alt+P] Mostra/Nascondi | [Ctrl+Alt+X] Clic | [Ctrl+Shift+D] Dark | [Ctrl+Alt+0] 0%";
-                }
+                topPanel.ResumeLayout(true);
             }
         }
 
@@ -1832,71 +1729,8 @@ namespace PrivateViewerApp
                     bool shift = (Control.ModifierKeys & Keys.Shift) == Keys.Shift;
                     bool alt = (Control.ModifierKeys & Keys.Alt) == Keys.Alt;
 
-                    if (e.KeyCode == Keys.Escape)
+                    if (HandleShortcutKey(e.KeyCode, ctrl, shift, alt, true))
                     {
-                        HideToTray();
-                        e.Handled = true;
-                    }
-                    else if (e.KeyCode == Keys.Q && ctrl && (alt || shift))
-                    {
-                        PanicExit();
-                        e.Handled = true;
-                    }
-                    else if (e.KeyCode == Keys.X && ctrl && (alt || shift))
-                    {
-                        ToggleClickThrough();
-                        e.Handled = true;
-                    }
-                    else if (e.KeyCode == Keys.D && ctrl && shift)
-                    {
-                        ToggleDarkMode();
-                        e.Handled = true;
-                    }
-                    else if ((e.KeyCode == Keys.D0 || e.KeyCode == Keys.NumPad0) && ctrl && (alt || shift))
-                    {
-                        SetOpacityExplicit(0);
-                        e.Handled = true;
-                    }
-                    else if ((e.KeyCode == Keys.D9 || e.KeyCode == Keys.NumPad9) && ctrl && (alt || shift))
-                    {
-                        SetOpacityExplicit(100);
-                        e.Handled = true;
-                    }
-                    else if (e.KeyCode == Keys.F11)
-                    {
-                        ToggleFullScreen();
-                        e.Handled = true;
-                    }
-                    else if (ctrl && shift && e.KeyCode == Keys.M)
-                    {
-                        ToggleMiniMode();
-                        e.Handled = true;
-                    }
-                    else if (ctrl && e.KeyCode == Keys.M)
-                    {
-                        ToggleMenuVisibility();
-                        e.Handled = true;
-                    }
-                    else if (ctrl && e.KeyCode == Keys.T)
-                    {
-                        AddNewBrowserTab("https://www.google.com");
-                        e.Handled = true;
-                    }
-                    else if (ctrl && e.KeyCode == Keys.W)
-                    {
-                        CloseCurrentBrowserTab();
-                        e.Handled = true;
-                    }
-                    else if (ctrl && (e.KeyCode == Keys.Up || e.KeyCode == Keys.Add || e.KeyCode == Keys.Oemplus))
-                    {
-                        int newVal = Math.Min(100, tbOpacity.Value + 5);
-                        SetOpacityExplicit(newVal);
-                        e.Handled = true;
-                    }
-                    else if (ctrl && (e.KeyCode == Keys.Down || e.KeyCode == Keys.Subtract || e.KeyCode == Keys.OemMinus))
-                    {
-                        int newVal = Math.Max(0, tbOpacity.Value - 5);
-                        SetOpacityExplicit(newVal);
                         e.Handled = true;
                     }
                 };
@@ -2068,7 +1902,7 @@ namespace PrivateViewerApp
                 SetWindowDisplayAffinity(this.Handle, WDA_NONE);
                 isProtected = false;
                 btnToggleAffinity.BackColor = Color.FromArgb(160, 60, 60);
-                UpdateToolbarResponsive(this.ClientSize.Width);
+                UpdateToolbarResponsive(this.ClientSize.Width, true);
                 return;
             }
 
@@ -2092,7 +1926,7 @@ namespace PrivateViewerApp
                 isProtected = false;
                 btnToggleAffinity.BackColor = Color.FromArgb(120, 80, 0);
             }
-            UpdateToolbarResponsive(this.ClientSize.Width);
+            UpdateToolbarResponsive(this.ClientSize.Width, true);
         }
 
         private void BtnToggleAffinity_Click(object sender, EventArgs e)
@@ -2114,11 +1948,15 @@ namespace PrivateViewerApp
             {
                 SetOpacityExplicit(85);
             }
+            else if (tbOpacity != null)
+            {
+                SetOpacityExplicit(tbOpacity.Value);
+            }
             else
             {
-                this.Opacity = tbOpacity != null ? Math.Max(0.15, tbOpacity.Value / 100.0) : 0.85;
+                this.Opacity = 0.85;
             }
-            UpdateToolbarResponsive(this.ClientSize.Width);
+            UpdateToolbarResponsive(this.ClientSize.Width, true);
             SetForegroundWindow(this.Handle);
             this.BringToFront();
             this.Activate();
@@ -2130,16 +1968,13 @@ namespace PrivateViewerApp
             {
                 RestoreWindow();
             }
+            else if (isClickThrough || Form.ActiveForm == this)
+            {
+                HideToTray();
+            }
             else
             {
-                if (Form.ActiveForm == this)
-                {
-                    HideToTray();
-                }
-                else
-                {
-                    RestoreWindow();
-                }
+                RestoreWindow();
             }
         }
 
@@ -2166,131 +2001,165 @@ namespace PrivateViewerApp
                 tbMiniSize.Value = clamped;
                 lblMiniSize.Text = string.Format("Dim: {0}", clamped);
             }
-            if (this.WindowState == FormWindowState.Normal && !isMiniMode)
+            if (this.WindowState != FormWindowState.Minimized && !isMiniMode)
             {
-                UpdateToolbarResponsive(this.ClientSize.Width);
+                UpdateToolbarResponsive(this.ClientSize.Width, false);
             }
+        }
+
+        private void CycleTabs(bool reverse)
+        {
+            if (tabControl == null || tabControl.TabCount <= 2) return;
+            int cycleCount = tabControl.TabCount - 1; // Esclude la scheda [+] finale
+            if (cycleCount <= 1) return;
+            int current = tabControl.SelectedIndex;
+            if (current < 0 || current >= cycleCount) current = 0;
+            int nextIdx = reverse
+                ? (current - 1 + cycleCount) % cycleCount
+                : (current + 1) % cycleCount;
+            tabControl.SelectedIndex = nextIdx;
         }
 
         // ==============================================================================
         // GESTIONE SCORCIATOIE DA TASTIERA GLOBALI (Senza conflitti con scorciatoie di Windows)
         // ==============================================================================
-        public bool PreFilterMessage(ref Message m)
+        private bool HandleShortcutKey(Keys key, bool ctrl, bool shift, bool alt, bool fromWebView)
         {
-            if (m.Msg == WM_KEYDOWN)
+            // Boss Key: ESC (non chiude forzatamente se è aperto un menu o una finestra modale FileDialog)
+            if (key == Keys.Escape)
             {
-                Keys key = (Keys)(int)m.WParam & Keys.KeyCode;
-
-                // Boss Key: ESC (solo se l'app ha il focus o nella pagina)
-                if (key == Keys.Escape)
+                if (tabContextMenu != null && tabContextMenu.Visible)
+                {
+                    tabContextMenu.Close();
+                    return true;
+                }
+                if (trayMenu != null && trayMenu.Visible)
+                {
+                    trayMenu.Close();
+                    return true;
+                }
+                if (Form.ActiveForm == this)
                 {
                     HideToTray();
                     return true;
                 }
+                return false;
+            }
 
-                bool ctrlPressed = (Control.ModifierKeys & Keys.Control) == Keys.Control;
-                bool shiftPressed = (Control.ModifierKeys & Keys.Shift) == Keys.Shift;
-                bool altPressed = (Control.ModifierKeys & Keys.Alt) == Keys.Alt;
+            // Ctrl + A in Note Private (WinForms multiline TextBox non lo gestisce nativamente in .NET 4.x)
+            if (!fromWebView && txtNotes != null && txtNotes.Focused && key == Keys.A && ctrl && !alt && !shift)
+            {
+                txtNotes.SelectAll();
+                return true;
+            }
 
-                // Panic Exit: Ctrl + Alt + Q oppure Ctrl + Shift + Q
-                if (key == Keys.Q && ctrlPressed && (altPressed || shiftPressed))
-                {
-                    PanicExit();
-                    return true;
-                }
+            // Panic Exit: Ctrl + Alt + Q oppure Ctrl + Shift + Q
+            if (key == Keys.Q && ctrl && (alt || shift))
+            {
+                PanicExit();
+                return true;
+            }
 
-                // Clic-Attraverso: Ctrl + Alt + X oppure Ctrl + Shift + X
-                if (key == Keys.X && ctrlPressed && (altPressed || shiftPressed))
-                {
-                    ToggleClickThrough();
-                    return true;
-                }
+            // Clic-Attraverso: Ctrl + Alt + X oppure Ctrl + Shift + X
+            if (key == Keys.X && ctrl && (alt || shift))
+            {
+                ToggleClickThrough();
+                return true;
+            }
 
-                // Mostra / Nascondi rapido: Ctrl + Alt + P oppure Ctrl + Shift + P
-                if (key == Keys.P && ctrlPressed && (altPressed || shiftPressed))
-                {
-                    ToggleWindowFromTray();
-                    return true;
-                }
+            // Mostra / Nascondi rapido: Ctrl + Alt + P oppure Ctrl + Shift + P
+            if (key == Keys.P && ctrl && (alt || shift))
+            {
+                ToggleWindowFromTray();
+                return true;
+            }
 
-                // Dark Mode Forzata: Ctrl + Shift + D (senza toccare Ctrl+D dei preferiti)
-                if (key == Keys.D && ctrlPressed && shiftPressed)
-                {
-                    ToggleDarkMode();
-                    return true;
-                }
+            // Dark Mode Forzata: Ctrl + Shift + D (senza toccare Ctrl+D dei preferiti)
+            if (key == Keys.D && ctrl && shift)
+            {
+                ToggleDarkMode();
+                return true;
+            }
 
-                // Opacità 0% (Completamente Trasparente): Ctrl + Alt + 0 oppure Ctrl + Shift + 0
-                if ((key == Keys.D0 || key == Keys.NumPad0) && ctrlPressed && (altPressed || shiftPressed))
-                {
-                    SetOpacityExplicit(0);
-                    return true;
-                }
+            // Opacità 0%: Ctrl + Alt + 0 oppure Ctrl + Shift + 0
+            if ((key == Keys.D0 || key == Keys.NumPad0) && ctrl && (alt || shift))
+            {
+                SetOpacityExplicit(0);
+                return true;
+            }
 
-                // Opacità 100%: Ctrl + Alt + 9 oppure Ctrl + Shift + 9
-                if ((key == Keys.D9 || key == Keys.NumPad9) && ctrlPressed && (altPressed || shiftPressed))
-                {
-                    SetOpacityExplicit(100);
-                    return true;
-                }
+            // Opacità 100%: Ctrl + Alt + 9 oppure Ctrl + Shift + 9
+            if ((key == Keys.D9 || key == Keys.NumPad9) && ctrl && (alt || shift))
+            {
+                SetOpacityExplicit(100);
+                return true;
+            }
 
-                // F11: Fullscreen immersivo
+            // F11: Fullscreen immersivo | F1: Mostra/Nascondi Barra
+            if (!ctrl && !alt && !shift)
+            {
                 if (key == Keys.F11)
                 {
                     ToggleFullScreen();
                     return true;
                 }
-
-                if (ctrlPressed)
-                {
-                    // Ctrl + Shift + M: Schermata Minuscola On/Off | Ctrl + M: Mostra/Nascondi Barra (Zen Mode)
-                    if (key == Keys.M)
-                    {
-                        if (shiftPressed)
-                        {
-                            ToggleMiniMode();
-                        }
-                        else
-                        {
-                            ToggleMenuVisibility();
-                        }
-                        return true;
-                    }
-                    else if (key == Keys.T)
-                    {
-                        AddNewBrowserTab("https://www.google.com");
-                        return true;
-                    }
-                    else if (key == Keys.W)
-                    {
-                        CloseCurrentBrowserTab();
-                        return true;
-                    }
-                    else if (key == Keys.Up || key == Keys.Add || key == Keys.Oemplus)
-                    {
-                        int newVal = Math.Min(100, tbOpacity.Value + 5);
-                        SetOpacityExplicit(newVal);
-                        return true;
-                    }
-                    else if (key == Keys.Down || key == Keys.Subtract || key == Keys.OemMinus)
-                    {
-                        int newVal = Math.Max(0, tbOpacity.Value - 5);
-                        SetOpacityExplicit(newVal);
-                        return true;
-                    }
-                    else if (key == Keys.Tab)
-                    {
-                        if (tabControl.TabCount > 2)
-                        {
-                            int nextIdx = (tabControl.SelectedIndex + 1) % (tabControl.TabCount - 1);
-                            tabControl.SelectedIndex = nextIdx;
-                            return true;
-                        }
-                    }
-                }
-                else if (key == Keys.F1)
+                if (key == Keys.F1)
                 {
                     ToggleMenuVisibility();
+                    return true;
+                }
+            }
+
+            // Scorciatoie solo Ctrl (!alt per evitare conflitti con AltGr su tastiera italiana, es. AltGr+])
+            if (ctrl && !alt)
+            {
+                if (key == Keys.M)
+                {
+                    if (shift) ToggleMiniMode();
+                    else ToggleMenuVisibility();
+                    return true;
+                }
+                if (key == Keys.T && !shift)
+                {
+                    AddNewBrowserTab("https://www.google.com");
+                    return true;
+                }
+                if (key == Keys.W && !shift)
+                {
+                    CloseCurrentBrowserTab();
+                    return true;
+                }
+                if (key == Keys.Tab)
+                {
+                    CycleTabs(shift);
+                    return true;
+                }
+                if (key == Keys.Up || key == Keys.Add || key == Keys.Oemplus)
+                {
+                    SetOpacityExplicit(Math.Min(100, tbOpacity.Value + 5));
+                    return true;
+                }
+                if (key == Keys.Down || key == Keys.Subtract || key == Keys.OemMinus)
+                {
+                    SetOpacityExplicit(Math.Max(0, tbOpacity.Value - 5));
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public bool PreFilterMessage(ref Message m)
+        {
+            if (m.Msg == WM_KEYDOWN)
+            {
+                Keys key = (Keys)(int)m.WParam & Keys.KeyCode;
+                bool ctrlPressed = (Control.ModifierKeys & Keys.Control) == Keys.Control;
+                bool shiftPressed = (Control.ModifierKeys & Keys.Shift) == Keys.Shift;
+                bool altPressed = (Control.ModifierKeys & Keys.Alt) == Keys.Alt;
+
+                if (HandleShortcutKey(key, ctrlPressed, shiftPressed, altPressed, false))
+                {
                     return true;
                 }
             }
@@ -2299,66 +2168,13 @@ namespace PrivateViewerApp
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
-            if (keyData == Keys.Escape)
+            Keys key = keyData & Keys.KeyCode;
+            bool ctrl = (keyData & Keys.Control) == Keys.Control;
+            bool shift = (keyData & Keys.Shift) == Keys.Shift;
+            bool alt = (keyData & Keys.Alt) == Keys.Alt;
+
+            if (HandleShortcutKey(key, ctrl, shift, alt, false))
             {
-                HideToTray();
-                return true;
-            }
-            if (keyData == (Keys.Control | Keys.Alt | Keys.Q) || keyData == (Keys.Control | Keys.Shift | Keys.Q))
-            {
-                PanicExit();
-                return true;
-            }
-            if (keyData == (Keys.Control | Keys.Alt | Keys.X) || keyData == (Keys.Control | Keys.Shift | Keys.X))
-            {
-                ToggleClickThrough();
-                return true;
-            }
-            if (keyData == (Keys.Control | Keys.Alt | Keys.P) || keyData == (Keys.Control | Keys.Shift | Keys.P))
-            {
-                ToggleWindowFromTray();
-                return true;
-            }
-            if (keyData == (Keys.Control | Keys.Shift | Keys.D))
-            {
-                ToggleDarkMode();
-                return true;
-            }
-            if (keyData == (Keys.Control | Keys.Alt | Keys.D0) || keyData == (Keys.Control | Keys.Shift | Keys.D0) ||
-                keyData == (Keys.Control | Keys.Alt | Keys.NumPad0) || keyData == (Keys.Control | Keys.Shift | Keys.NumPad0))
-            {
-                SetOpacityExplicit(0);
-                return true;
-            }
-            if (keyData == (Keys.Control | Keys.Alt | Keys.D9) || keyData == (Keys.Control | Keys.Shift | Keys.D9) ||
-                keyData == (Keys.Control | Keys.Alt | Keys.NumPad9) || keyData == (Keys.Control | Keys.Shift | Keys.NumPad9))
-            {
-                SetOpacityExplicit(100);
-                return true;
-            }
-            if (keyData == Keys.F11)
-            {
-                ToggleFullScreen();
-                return true;
-            }
-            if (keyData == (Keys.Control | Keys.Shift | Keys.M))
-            {
-                ToggleMiniMode();
-                return true;
-            }
-            if (keyData == (Keys.Control | Keys.M) || keyData == Keys.F1)
-            {
-                ToggleMenuVisibility();
-                return true;
-            }
-            if (keyData == (Keys.Control | Keys.T))
-            {
-                AddNewBrowserTab("https://www.google.com");
-                return true;
-            }
-            if (keyData == (Keys.Control | Keys.W))
-            {
-                CloseCurrentBrowserTab();
                 return true;
             }
             return base.ProcessCmdKey(ref msg, keyData);
@@ -2382,6 +2198,8 @@ namespace PrivateViewerApp
                 trayIcon.Visible = false;
                 trayIcon.Dispose();
             }
+            try { if (fontOpacityNormal != null) fontOpacityNormal.Dispose(); } catch { }
+            try { if (fontOpacitySmall != null) fontOpacitySmall.Dispose(); } catch { }
 
             // Svuota la clipboard per eliminare eventuali frammenti di testo o credenziali copiate
             try { Clipboard.Clear(); } catch { }
