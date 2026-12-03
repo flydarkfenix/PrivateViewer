@@ -113,66 +113,175 @@ namespace PrivateViewerApp
             "// 📝 NOTE PERSONALI (Scrivi qui sotto i tuoi appunti - protetti da screenshot):\r\n" +
             "// =============================================================================\r\n\r\n";
 
-        // Contenuto incorporato di Soluzioni_compatte_VeraCrypt.txt (in RAM, zero file .txt su disco)
+        // Contenuto incorporato della guida completa VeraCrypt (in RAM, zero file .txt su disco)
         private const string EMBEDDED_APPUNTI_TITLE = "📄 Appunti VeraCrypt";
         private const string EMBEDDED_APPUNTI_CONTENT =
-            "SOLUZIONI VERACRYPT \u2013 ESERCIZI 1 E 2\r\n" +
-            "\r\n" +
-            "ESERCIZIO 1\r\n" +
-            "\r\n" +
-            "1) VOLUME STANDARD\r\n" +
-            "- VeraCrypt \u2192 Create Volume \u2192 Create an encrypted file container \u2192 Standard VeraCrypt volume.\r\n" +
+            "===============================================================================\r\n" +
+            "  GUIDA COMPLETA VERACRYPT \u2013 ESERCIZIO verifica.hc + CASI SIMILI & EVENIENZE\r\n" +
+            "  (Usa Ctrl+F in questa scheda per cercare subito parole chiave!)\r\n" +
+            "===============================================================================\r\n\r\n" +
+            "-------------------------------------------------------------------------------\r\n" +
+            "1) TRACCIA DELL'ESERCIZIO PRINCIPALE (verifica.hc)\r\n" +
+            "-------------------------------------------------------------------------------\r\n" +
+            "- Volume Standard: verifica.hc | Twofish + Streebog | 10 MB | Password 10 char\r\n" +
+            "  (maiuscole, minuscole, numeri, simboli) | FS: NTFS | Dentro: immagine cavallo.\r\n" +
+            "- Volume Nascosto (dentro verifica.hc): Camellia + SHA-512 | 2 MB | Password\r\n" +
+            "  21 char (maiuscole, minuscole, numeri, simboli) | FS: exFAT | Dentro: albero.\r\n" +
+            "- Consegna: verifica.hc + password.txt (con entrambe le password).\r\n\r\n" +
+            "-------------------------------------------------------------------------------\r\n" +
+            "2) PROCEDURA ESATTA PASSO-PASSO (verifica.hc)\r\n" +
+            "-------------------------------------------------------------------------------\r\n" +
+            "[FASE A] CREAZIONE VOLUME STANDARD (ESTERNO)\r\n" +
+            "1. Apri VeraCrypt \u2192 clicca 'Create Volume' (Crea un volume).\r\n" +
+            "2. Scegli 'Create an encrypted file container' (Crea file contenitore criptato).\r\n" +
+            "3. Scegli 'Standard VeraCrypt volume' (Volume VeraCrypt standard) \u2192 Avanti.\r\n" +
+            "4. 'Select File...' (Seleziona file) \u2192 scegli la cartella e scrivi: verifica.hc\r\n" +
+            "5. Encryption Options (Opzioni cifratura):\r\n" +
+            "   - Encryption Algorithm: Twofish\r\n" +
+            "   - Hash Algorithm: Streebog\r\n" +
+            "6. Volume Size (Dimensione): scrivi 10 e seleziona MB \u2192 Avanti.\r\n" +
+            "7. Volume Password (10 caratteri esatti con Ma+mi+num+simb):\r\n" +
+            "   - Esempio pronto (10 char): Cavallo#7Q\r\n" +
+            "   - (Se esce l'avviso '< 20 caratteri', clicca 'Yes / S\u00EC' per continuare).\r\n" +
+            "8. Volume Format (Formattazione):\r\n" +
+            "   - Filesystem: NTFS  |  Cluster: Default\r\n" +
+            "   - Muovi il mouse a caso nella finestra finch\u00E9 la barra diventa verde \u2192 Format.\r\n" +
+            "   - Alla fine clicca OK poi Exit (Esci).\r\n\r\n" +
+            "[FASE B] INSERIMENTO IMMAGINE DEL CAVALLO NEL VOLUME ESTERNO\r\n" +
+            "1. Nella finestra principale VeraCrypt seleziona una lettera libera (es. M:).\r\n" +
+            "2. 'Select File...' \u2192 scegli verifica.hc \u2192 clicca 'Mount' (Monta).\r\n" +
+            "3. Inserisci la password esterna: Cavallo#7Q \u2192 OK.\r\n" +
+            "4. Apri il disco M: in Esplora Risorse e copia dentro un'immagine LEGGERA di\r\n" +
+            "   un cavallo (es. .jpg/.png piccola, possibilmente < 1 MB per non togliere\r\n" +
+            "   troppo spazio al volume nascosto).\r\n" +
+            "5. FONDAMENTALE: torna in VeraCrypt e clicca 'Dismount' (Smonta) su M:!\r\n\r\n" +
+            "[FASE C] CREAZIONE VOLUME NASCOSTO DENTRO verifica.hc (DIRECT MODE)\r\n" +
+            "1. Clicca 'Create Volume' \u2192 'Create an encrypted file container'.\r\n" +
+            "2. Scegli 'Hidden VeraCrypt volume' (Volume VeraCrypt nascosto) \u2192 Avanti.\r\n" +
+            "3. Scegli 'Direct mode' (Modalit\u00E0 diretta) perch\u00E9 verifica.hc esiste gi\u00E0!\r\n" +
+            "4. 'Select File...' \u2192 seleziona verifica.hc \u2192 Avanti.\r\n" +
+            "5. Inserisci la password del volume ESTERNO (Cavallo#7Q) \u2192 Avanti.\r\n" +
+            "6. Hidden Volume Encryption Options:\r\n" +
+            "   - Encryption Algorithm: Camellia (scritto 'Camelia' nella traccia)\r\n" +
+            "   - Hash Algorithm: SHA-512\r\n" +
+            "7. Hidden Volume Size: VeraCrypt calcola il massimo spazio libero rimasto\r\n" +
+            "   (con NTFS esterno sar\u00E0 circa ~4-5 MB su 10 MB) \u2192 scrivi 2 e scegli MB.\r\n" +
+            "8. Hidden Volume Password (21 caratteri esatti, DIVERSA da quella esterna!):\r\n" +
+            "   - Esempio pronto (21 char): Albero!Verde#2026Qx9@\r\n" +
+            "9. Hidden Volume Format:\r\n" +
+            "   - Filesystem: exFAT  |  Cluster: Default\r\n" +
+            "   - Muovi il mouse per l'entropia \u2192 Format \u2192 OK \u2192 Exit.\r\n\r\n" +
+            "[FASE D] INSERIMENTO IMMAGINE DELL'ALBERO NEL VOLUME NASCOSTO\r\n" +
+            "1. Seleziona una lettera (es. M:) \u2192 verifica.hc \u2192 'Mount' (Monta).\r\n" +
+            "2. Inserisci la password NASCOSTA (Albero!Verde#2026Qx9@) \u2192 OK.\r\n" +
+            "   (VeraCrypt riconosce automaticamente quale volume aprire dalla password!)\r\n" +
+            "3. Apri M: e copia dentro un'immagine LEGGERA di un albero (< 1 MB).\r\n" +
+            "4. Torna in VeraCrypt e clicca 'Dismount' (Smonta)!\r\n\r\n" +
+            "[FASE E] CREAZIONE password.txt & VERIFICA CONSEGNA\r\n" +
+            "1. Controlla che verifica.hc sia completamente SMONTATO (altrimenti il file\r\n" +
+            "   risulta bloccato o incompleto durante la copia/consegna!).\r\n" +
+            "2. Crea password.txt (blocco note) con testo chiaro, es.:\r\n" +
+            "   VOLUME STANDARD (ESTERNO): Cavallo#7Q\r\n" +
+            "   VOLUME NASCOSTO (HIDDEN): Albero!Verde#2026Qx9@\r\n" +
+            "3. Test finale rapido (30 secondi):\r\n" +
+            "   - Monta con Cavallo#7Q \u2192 vedi l'immagine del cavallo \u2192 Dismount.\r\n" +
+            "   - Monta con Albero!Verde#2026Qx9@ \u2192 vedi l'immagine dell'albero \u2192 Dismount.\r\n" +
+            "4. Verifica che il file si chiami esattamente verifica.hc (non verifica.hc.txt).\r\n\r\n" +
+            "-------------------------------------------------------------------------------\r\n" +
+            "3) ERRORI POSSIBILI & TRUCCHI DA SAPERE (COSA FARE SE...)\r\n" +
+            "-------------------------------------------------------------------------------\r\n" +
+            "- ERRORE NTFS / exFAT SU VOLUMI PICCOLI (2 MB o 10 MB):\r\n" +
+            "  Per NTFS e exFAT, VeraCrypt usa il formattatore di Windows (FormatEx).\r\n" +
+            "  Se la dimensione \u00E8 sotto il minimo richiesto da Windows, esce l'avviso:\r\n" +
+            "  'Windows failed to format the volume as NTFS/exFAT... Format as FAT instead?'\r\n" +
+            "  Cosa fare:\r\n" +
+            "  1) Assicurati di aver lasciato Cluster = 'Default' (non forzare cluster enormi).\r\n" +
+            "  2) Se su quel PC Windows rifiuta exFAT a 2 MB (o NTFS a 10 MB): segnala la cosa\r\n" +
+            "     al docente se possibile, oppure verifica se con Cluster piccoli / FAT\r\n" +
+            "     di fallback il formato si completa (in exFAT/NTFS i cluster e i metadati\r\n" +
+            "     richiedono uno spazio minimo che dipende anche dalla versione di Windows).\r\n\r\n" +
+            "- PERCH\u00C9 NTFS SUL VOLUME ESTERNO RIDUCE LA DIMENSIONE DEL NASCOSTO:\r\n" +
+            "  NTFS scrive la MFT (Master File Table) circa a MET\u00C0 del volume. Poich\u00E9 il\r\n" +
+            "  volume nascosto pu\u00F2 stare solo nello spazio libero DOPO la MFT, un volume\r\n" +
+            "  esterno NTFS limita il nascosto a meno di ~50% della dimensione totale.\r\n" +
+            "  (Es. su 10 MB NTFS il nascosto di 2 MB ci sta; un nascosto da 7 MB no!)\r\n" +
+            "  Se in un altro esercizio puoi scegliere tu il FS esterno per fare un\r\n" +
+            "  nascosto grande (80-90%), usa FAT o exFAT per l'esterno.\r\n\r\n" +
+            "- REGOLA D'ORO SE DEVI RIAPRIRE L'ESTERNO DOPO AVER CREATO IL NASCOSTO:\r\n" +
+            "  Se monti il volume ESTERNO normalmente e ci scrivi nuovi file sopra,\r\n" +
+            "  Windows non sa che esiste il volume nascosto e RISCHIA DI SOVRASCRIVERLO!\r\n" +
+            "  Per scrivere sull'esterno in sicurezza:\r\n" +
+            "  \u2192 Finestra password \u2192 'Mount Options...' (Opzioni di montaggio)\r\n" +
+            "  \u2192 Spunta 'Protect hidden volume against damage caused by writing to outer\r\n" +
+            "    volume' (Proteggi volume nascosto da danni...)\r\n" +
+            "  \u2192 Inserisci l\u00EC la password del volume NASCOSTO (mentre nel campo principale\r\n" +
+            "    metti la password del volume ESTERNO).\r\n" +
+            "  \u2192 In alternativa, se devi solo leggere l'esterno: spunta 'Mount volume as\r\n" +
+            "    read-only' (Monta in sola lettura).\r\n\r\n" +
+            "- NORMAL MODE vs DIRECT MODE (Volume Nascosto):\r\n" +
+            "  \u2022 Normal mode: crea DA ZERO sia il volume esterno sia il nascosto in un\r\n" +
+            "    unico wizard guidato (usalo se NON hai gi\u00E0 creato il contenitore esterno).\r\n" +
+            "  \u2022 Direct mode: aggiunge il volume nascosto dentro un contenitore standard\r\n" +
+            "    che hai GI\u00C0 creato e popolato prima (come nell'esercizio verifica.hc).\r\n\r\n" +
+            "- CONTROLLO LUNGHEZZA PASSWORD & TASTIERA:\r\n" +
+            "  \u2022 Conta bene i caratteri: 10 caratteri esatti / 21 caratteri esatti.\r\n" +
+            "  \u2022 Spunta 'Display password' (Mostra password) solo se sei sicuro che nessuno\r\n" +
+            "    guarda, oppure scrivi la password prima in un txt/Note protette e incolla\r\n" +
+            "    (senza spazi finali!) cos\u00EC non rischi errori per tastiera IT/US o CapsLock.\r\n" +
+            "  \u2022 Password di riserva pronte (tutte con Ma + mi + numeri + simboli):\r\n" +
+            "    - 8 char  : Bosco27!          (1M,4m,2n,1s = 8)\r\n" +
+            "    - 10 char : Cavallo#7Q        (2M,6m,1n,1s -> 10)\r\n" +
+            "    - 10 char : Tigre!84kM        (2M,5m,2n,1s -> 10)\r\n" +
+            "    - 12 char : R7!vQ2#nL9@x      (3M,3m,3n,3s -> 12)\r\n" +
+            "    - 16 char : Sole!92Luna#Qx4@  (3M,7m,3n,3s -> 16)\r\n" +
+            "    - 21 char : Albero!Verde#2026Qx9@ (3M,10m,5n,3s -> 21)\r\n" +
+            "    - 21 char : Monte!Fiume#9482Zk7@W (4M,9m,5n,3s -> 21)\r\n\r\n" +
+            "-------------------------------------------------------------------------------\r\n" +
+            "4) VARIANTI FREQUENTI IN ALTRI ESERCIZI VERACRYPT\r\n" +
+            "-------------------------------------------------------------------------------\r\n" +
+            "- CONTENITORE FILE vs PARTIZIONE / CHIAVETTA USB:\r\n" +
+            "  \u2022 File container (.hc): crea un singolo file portatile (non tocca i dischi).\r\n" +
+            "  \u2022 Non-system partition/drive: cifra un'intera chiavetta USB o partizione\r\n" +
+            "    ('Create encrypted volume and format it' cancella i dati; 'Encrypt\r\n" +
+            "    partition in place' mantiene i dati esistenti ma richiede pi\u00F9 tempo).\r\n" +
+            "    Controlla SEMPRE lettera e dimensione in GB prima di confermare!\r\n\r\n" +
+            "- SCELTA FILESYSTEM (FAT vs exFAT vs NTFS):\r\n" +
+            "  \u2022 FAT / FAT32: compatibile ovunque (Win/Mac/Linux), ottimo per volumi\r\n" +
+            "    piccoli, ma NON supporta singoli file pi\u00F9 grandi di 4 GB.\r\n" +
+            "  \u2022 exFAT: compatibile Win/Mac/Linux, supporta file > 4 GB, ottimo per USB.\r\n" +
+            "  \u2022 NTFS: completo su Windows (permessi, file > 4 GB), sola lettura su Mac.\r\n\r\n" +
+            "- ALGORITMI DI CIFRATURA & CASCATE:\r\n" +
+            "  \u2022 Singoli: AES (pi\u00F9 veloce grazie ad AES-NI), Twofish, Serpent, Camellia,\r\n" +
+            "    Kuznyechik.\r\n" +
+            "  \u2022 A cascata (multipli): AES(Twofish), Twofish(Serpent),\r\n" +
+            "    AES(Twofish(Serpent)), Camellia(Serpent), ecc. (pi\u00F9 lenti ma multi-cifra).\r\n" +
+            "  \u2022 Hash: SHA-512, SHA-256, Whirlpool, Streebog, BLAKE2s-256.\r\n\r\n" +
+            "- PIM (Personal Iterations Multiplier) & KEYFILES (File Chiave):\r\n" +
+            "  \u2022 PIM: se l'esercizio lo chiede, spunta 'Use PIM' e inserisci il numero\r\n" +
+            "    sia in creazione sia al Mount (altrimenti non monta!). Se lasciato vuoto\r\n" +
+            "    usa il PIM standard di VeraCrypt.\r\n" +
+            "  \u2022 Keyfiles: spunta 'Use keyfiles' \u2192 'Keyfiles...' \u2192 aggiungi il file (o\r\n" +
+            "    generane uno con 'Generate Random Keyfile'). NON modificare o rinominare\r\n" +
+            "    il keyfile (o cambiarne il contenuto), e consegnalo se richiesto!\r\n\r\n" +
+            "- MENU UTILI EXTRA:\r\n" +
+            "  \u2022 Cambiare password/PIM/keyfile: Volumes \u2192 Change Volume Password...\r\n" +
+            "  \u2022 Backup header (salva copia intestazione): Tools \u2192 Backup Volume Header\r\n" +
+            "  \u2022 Ripristino header danneggiato: Tools \u2192 Restore Volume Header\r\n" +
+            "  \u2022 Decifrare partizione/USB: Volumes \u2192 Permanently Decrypt\r\n" +
+            "  \u2022 Test velocit\u00E0 CPU sugli algoritmi: Tools \u2192 Benchmark...\r\n\r\n" +
+            "- CHECKLIST RAPIDA PRIMA DI CONSEGNARE:\r\n" +
+            "  [1] Nome file esatto (es. verifica.hc, estensione reale visibile).\r\n" +
+            "  [2] Algoritmi cifratura + hash esatti (es. Twofish+Streebog / Camellia+SHA-512).\r\n" +
+            "  [3] Dimensioni e FS esatti (es. 10 MB NTFS / 2 MB exFAT).\r\n" +
+            "  [4] File giusti dentro il volume giusto (cavallo nell'esterno, albero nel nascosto).\r\n" +
+            "  [5] Dismount eseguito su tutte le unit\u00E0 prima di copiare/consegnare.\r\n" +
+            "  [6] password.txt salvato con entrambe le password (pi\u00F9 eventuale PIM/keyfile).\r\n\r\n" +
+            "-------------------------------------------------------------------------------\r\n" +
+            "5) RIFERIMENTO RAPIDO ESERCIZIO 1 (5 MB FAT / 3 MB FAT)\r\n" +
+            "-------------------------------------------------------------------------------\r\n" +
             "- File: esercizio1.hc\r\n" +
-            "- Cifratura: Twofish\r\n" +
-            "- Dimensione: 5 MB\r\n" +
-            "- Password: Bosco27! (8 caratteri)\r\n" +
-            "- File system: FAT \u2192 Format\r\n" +
-            "- Montare il volume e copiare l\u2019immagine di un cespuglio; quindi smontare.\r\n" +
-            "\r\n" +
-            "2) VOLUME NASCOSTO\r\n" +
-            "- Create Volume \u2192 Hidden VeraCrypt volume \u2192 selezionare esercizio1.hc.\r\n" +
-            "- Inserire la password del volume esterno: Bosco27!\r\n" +
-            "- Cifratura: AES\r\n" +
-            "- Dimensione: 3 MB\r\n" +
-            "- Password: R7!vQ2#nL9@x (12 caratteri)\r\n" +
-            "- File system: FAT \u2192 Format\r\n" +
-            "- Montare usando la password nascosta e copiare l\u2019immagine di un albero; quindi smontare.\r\n" +
-            "\r\n" +
-            "\r\n" +
-            "ESERCIZIO 2\r\n" +
-            "\r\n" +
-            "1) VOLUME STANDARD\r\n" +
-            "- Create Volume \u2192 Create an encrypted file container \u2192 Standard VeraCrypt volume.\r\n" +
-            "- File: verifica.hc\r\n" +
-            "- Cifratura: Twofish\r\n" +
-            "- Hash: Streebog\r\n" +
-            "- Dimensione: 10 MB\r\n" +
-            "- Password: Cavallo#7Q (10 caratteri)\r\n" +
-            "- File system: NTFS \u2192 Format\r\n" +
-            "- Montare il volume e copiare l\u2019immagine di un cavallo; quindi smontare.\r\n" +
-            "\r\n" +
-            "2) VOLUME NASCOSTO\r\n" +
-            "- Create Volume \u2192 Hidden VeraCrypt volume \u2192 selezionare verifica.hc.\r\n" +
-            "- Inserire la password del volume esterno: Cavallo#7Q\r\n" +
-            "- Cifratura: Camellia\r\n" +
-            "- Hash: SHA-512\r\n" +
-            "- Dimensione: 2 MB\r\n" +
-            "- Password: Albero!Verde#2026Qx9@ (21 caratteri)\r\n" +
-            "- File system: exFAT \u2192 Format\r\n" +
-            "- Montare usando la password nascosta e copiare l\u2019immagine di un albero; quindi smontare.\r\n" +
-            "\r\n" +
-            "\r\n" +
-            "CONTENUTO DI password.txt\r\n" +
-            "\r\n" +
-            "ES1 STANDARD: Bosco27!\r\n" +
-            "ES1 NASCOSTO: R7!vQ2#nL9@x\r\n" +
-            "ES2 STANDARD: Cavallo#7Q\r\n" +
-            "ES2 NASCOSTO: Albero!Verde#2026Qx9@\r\n" +
-            "\r\n" +
-            "\r\n" +
-            "CONSEGNA\r\n" +
-            "Il file contenitore da consegnare \u00E8 verifica.hc; salvare le password indicate in password.txt.\r\n" +
-            "Nota: il documento raccoglie entrambe le procedure, ma non crea materialmente i volumi. Le immagini devono essere molto piccole. La creazione di volumi nascosti da 2\u20133 MB e la formattazione NTFS/exFAT possono non essere supportate dalle dimensioni minime richieste da VeraCrypt.";
+            "- Esterno : Twofish | 5 MB | FAT | Pass (8 char): Bosco27!      | File: cespuglio\r\n" +
+            "- Nascosto: AES     | 3 MB | FAT | Pass (12 char): R7!vQ2#nL9@x | File: albero\r\n";
 
         // DWM Attributes per Dark Title Bar nativo Windows
         private const int DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 = 19;
@@ -831,7 +940,7 @@ namespace PrivateViewerApp
             FlowLayoutPanel appuntiToolbar = CreateNotesToolbar();
 
             Label lblAppuntiBadge = new Label();
-            lblAppuntiBadge.Text = "📄 Soluzioni_compatte_VeraCrypt.txt (in RAM)";
+            lblAppuntiBadge.Text = "📄 Guida Completa VeraCrypt (in RAM)";
             lblAppuntiBadge.ForeColor = Color.Silver;
             lblAppuntiBadge.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
             lblAppuntiBadge.AutoSize = true;
