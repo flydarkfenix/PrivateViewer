@@ -534,6 +534,8 @@ namespace PrivateViewerApp
         private bool allowShowDisplay = false; // Avvio 100% invisibile / nascosto di default
         private bool isFirstTabCreated = false;
         private int lastResponsiveTier = -1;
+        private string lastWebShortcutAction = null;
+        private long lastWebShortcutTicks = 0;
         private Font fontOpacityNormal = new Font("Segoe UI", 8.5f, FontStyle.Bold);
         private Font fontOpacitySmall = new Font("Segoe UI", 8.0f, FontStyle.Bold);
 
@@ -2954,41 +2956,7 @@ namespace PrivateViewerApp
                         try
                         {
                             string msg = args.TryGetWebMessageAsString();
-                            if (msg == "BOSS_KEY_ESC")
-                            {
-                                this.BeginInvoke((Action)(() => {
-                                    if (pnlFileBrowser != null && pnlFileBrowser.Visible) CloseProtectedFileBrowser();
-                                    else HideToTray();
-                                }));
-                            }
-                            else if (msg == "PANIC_EXIT")
-                            {
-                                this.BeginInvoke((Action)(() => PanicExit()));
-                            }
-                            else if (msg == "TOGGLE_CLICKTHROUGH")
-                            {
-                                this.BeginInvoke((Action)(() => ToggleClickThrough()));
-                            }
-                            else if (msg == "TOGGLE_DARKMODE")
-                            {
-                                this.BeginInvoke((Action)(() => ToggleDarkMode()));
-                            }
-                            else if (msg == "OPACITY_ZERO")
-                            {
-                                this.BeginInvoke((Action)(() => SetOpacityExplicit(0)));
-                            }
-                            else if (msg == "OPACITY_FULL")
-                            {
-                                this.BeginInvoke((Action)(() => SetOpacityExplicit(100)));
-                            }
-                            else if (msg == "TOGGLE_SHOW")
-                            {
-                                this.BeginInvoke((Action)(() => ToggleWindowFromTray()));
-                            }
-                            else if (msg == "OPEN_PROTECTED_FILE")
-                            {
-                                this.BeginInvoke((Action)(() => OpenProtectedFileBrowser(FileBrowserMode.OpenMedia)));
-                            }
+                            this.BeginInvoke((Action)(() => DispatchWebViewShortcutMessage(msg)));
                         }
                         catch { }
                     };
@@ -3214,6 +3182,58 @@ namespace PrivateViewerApp
             return c as TextBox;
         }
 
+        private bool ShouldSkipDuplicateWebShortcut(string actionTag)
+        {
+            long nowTicks = Stopwatch.GetTimestamp();
+            long windowTicks = (Stopwatch.Frequency * 180L) / 1000L;
+            if (lastWebShortcutAction == actionTag && (nowTicks - lastWebShortcutTicks) < windowTicks)
+            {
+                return true;
+            }
+            lastWebShortcutAction = actionTag;
+            lastWebShortcutTicks = nowTicks;
+            return false;
+        }
+
+        private void DispatchWebViewShortcutMessage(string msg)
+        {
+            if (string.IsNullOrEmpty(msg) || ShouldSkipDuplicateWebShortcut(msg)) return;
+
+            if (msg == "BOSS_KEY_ESC")
+            {
+                if (pnlFileBrowser != null && pnlFileBrowser.Visible) CloseProtectedFileBrowser();
+                else HideToTray();
+            }
+            else if (msg == "PANIC_EXIT")
+            {
+                PanicExit();
+            }
+            else if (msg == "TOGGLE_CLICKTHROUGH")
+            {
+                ToggleClickThrough();
+            }
+            else if (msg == "TOGGLE_DARKMODE")
+            {
+                ToggleDarkMode();
+            }
+            else if (msg == "OPACITY_ZERO")
+            {
+                SetOpacityExplicit(0);
+            }
+            else if (msg == "OPACITY_FULL")
+            {
+                SetOpacityExplicit(100);
+            }
+            else if (msg == "TOGGLE_SHOW")
+            {
+                ToggleWindowFromTray();
+            }
+            else if (msg == "OPEN_PROTECTED_FILE")
+            {
+                OpenProtectedFileBrowser(FileBrowserMode.OpenMedia);
+            }
+        }
+
         // ==============================================================================
         // GESTIONE SCORCIATOIE DA TASTIERA GLOBALI (Senza conflitti con scorciatoie di Windows)
         // ==============================================================================
@@ -3222,6 +3242,7 @@ namespace PrivateViewerApp
             // Boss Key: ESC (chiude prima menu o browser file interno, poi nasconde nella tray)
             if (key == Keys.Escape)
             {
+                if (fromWebView && ShouldSkipDuplicateWebShortcut("BOSS_KEY_ESC")) return true;
                 if (tabContextMenu != null && tabContextMenu.Visible)
                 {
                     tabContextMenu.Close();
@@ -3266,35 +3287,50 @@ namespace PrivateViewerApp
             // Clic-Attraverso: Ctrl + Alt + X oppure Ctrl + Shift + X
             if (key == Keys.X && ctrl && (alt || shift))
             {
-                ToggleClickThrough();
+                if (!fromWebView || !ShouldSkipDuplicateWebShortcut("TOGGLE_CLICKTHROUGH"))
+                {
+                    ToggleClickThrough();
+                }
                 return true;
             }
 
             // Mostra / Nascondi rapido: Ctrl + Alt + P oppure Ctrl + Shift + P
             if (key == Keys.P && ctrl && (alt || shift))
             {
-                ToggleWindowFromTray();
+                if (!fromWebView || !ShouldSkipDuplicateWebShortcut("TOGGLE_SHOW"))
+                {
+                    ToggleWindowFromTray();
+                }
                 return true;
             }
 
             // Dark Mode Forzata: Ctrl + Shift + D (senza toccare Ctrl+D dei preferiti)
-            if (key == Keys.D && ctrl && shift)
+            if (key == Keys.D && ctrl && shift && !alt)
             {
-                ToggleDarkMode();
+                if (!fromWebView || !ShouldSkipDuplicateWebShortcut("TOGGLE_DARKMODE"))
+                {
+                    ToggleDarkMode();
+                }
                 return true;
             }
 
             // Opacità 0%: Ctrl + Alt + 0 oppure Ctrl + Shift + 0
             if ((key == Keys.D0 || key == Keys.NumPad0) && ctrl && (alt || shift))
             {
-                SetOpacityExplicit(0);
+                if (!fromWebView || !ShouldSkipDuplicateWebShortcut("OPACITY_ZERO"))
+                {
+                    SetOpacityExplicit(0);
+                }
                 return true;
             }
 
             // Opacità 100%: Ctrl + Alt + 9 oppure Ctrl + Shift + 9
             if ((key == Keys.D9 || key == Keys.NumPad9) && ctrl && (alt || shift))
             {
-                SetOpacityExplicit(100);
+                if (!fromWebView || !ShouldSkipDuplicateWebShortcut("OPACITY_FULL"))
+                {
+                    SetOpacityExplicit(100);
+                }
                 return true;
             }
 
@@ -3334,7 +3370,10 @@ namespace PrivateViewerApp
                 }
                 if (key == Keys.O && !shift)
                 {
-                    OpenProtectedFileBrowser(FileBrowserMode.OpenMedia);
+                    if (!fromWebView || !ShouldSkipDuplicateWebShortcut("OPEN_PROTECTED_FILE"))
+                    {
+                        OpenProtectedFileBrowser(FileBrowserMode.OpenMedia);
+                    }
                     return true;
                 }
                 if (!fromWebView && key == Keys.F && !shift)
