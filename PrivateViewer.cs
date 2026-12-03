@@ -113,6 +113,67 @@ namespace PrivateViewerApp
             "// 📝 NOTE PERSONALI (Scrivi qui sotto i tuoi appunti - protetti da screenshot):\r\n" +
             "// =============================================================================\r\n\r\n";
 
+        // Contenuto incorporato di Soluzioni_compatte_VeraCrypt.txt (in RAM, zero file .txt su disco)
+        private const string EMBEDDED_APPUNTI_TITLE = "📄 Appunti VeraCrypt";
+        private const string EMBEDDED_APPUNTI_CONTENT =
+            "SOLUZIONI VERACRYPT \u2013 ESERCIZI 1 E 2\r\n" +
+            "\r\n" +
+            "ESERCIZIO 1\r\n" +
+            "\r\n" +
+            "1) VOLUME STANDARD\r\n" +
+            "- VeraCrypt \u2192 Create Volume \u2192 Create an encrypted file container \u2192 Standard VeraCrypt volume.\r\n" +
+            "- File: esercizio1.hc\r\n" +
+            "- Cifratura: Twofish\r\n" +
+            "- Dimensione: 5 MB\r\n" +
+            "- Password: Bosco27! (8 caratteri)\r\n" +
+            "- File system: FAT \u2192 Format\r\n" +
+            "- Montare il volume e copiare l\u2019immagine di un cespuglio; quindi smontare.\r\n" +
+            "\r\n" +
+            "2) VOLUME NASCOSTO\r\n" +
+            "- Create Volume \u2192 Hidden VeraCrypt volume \u2192 selezionare esercizio1.hc.\r\n" +
+            "- Inserire la password del volume esterno: Bosco27!\r\n" +
+            "- Cifratura: AES\r\n" +
+            "- Dimensione: 3 MB\r\n" +
+            "- Password: R7!vQ2#nL9@x (12 caratteri)\r\n" +
+            "- File system: FAT \u2192 Format\r\n" +
+            "- Montare usando la password nascosta e copiare l\u2019immagine di un albero; quindi smontare.\r\n" +
+            "\r\n" +
+            "\r\n" +
+            "ESERCIZIO 2\r\n" +
+            "\r\n" +
+            "1) VOLUME STANDARD\r\n" +
+            "- Create Volume \u2192 Create an encrypted file container \u2192 Standard VeraCrypt volume.\r\n" +
+            "- File: verifica.hc\r\n" +
+            "- Cifratura: Twofish\r\n" +
+            "- Hash: Streebog\r\n" +
+            "- Dimensione: 10 MB\r\n" +
+            "- Password: Cavallo#7Q (10 caratteri)\r\n" +
+            "- File system: NTFS \u2192 Format\r\n" +
+            "- Montare il volume e copiare l\u2019immagine di un cavallo; quindi smontare.\r\n" +
+            "\r\n" +
+            "2) VOLUME NASCOSTO\r\n" +
+            "- Create Volume \u2192 Hidden VeraCrypt volume \u2192 selezionare verifica.hc.\r\n" +
+            "- Inserire la password del volume esterno: Cavallo#7Q\r\n" +
+            "- Cifratura: Camellia\r\n" +
+            "- Hash: SHA-512\r\n" +
+            "- Dimensione: 2 MB\r\n" +
+            "- Password: Albero!Verde#2026Qx9@ (21 caratteri)\r\n" +
+            "- File system: exFAT \u2192 Format\r\n" +
+            "- Montare usando la password nascosta e copiare l\u2019immagine di un albero; quindi smontare.\r\n" +
+            "\r\n" +
+            "\r\n" +
+            "CONTENUTO DI password.txt\r\n" +
+            "\r\n" +
+            "ES1 STANDARD: Bosco27!\r\n" +
+            "ES1 NASCOSTO: R7!vQ2#nL9@x\r\n" +
+            "ES2 STANDARD: Cavallo#7Q\r\n" +
+            "ES2 NASCOSTO: Albero!Verde#2026Qx9@\r\n" +
+            "\r\n" +
+            "\r\n" +
+            "CONSEGNA\r\n" +
+            "Il file contenitore da consegnare \u00E8 verifica.hc; salvare le password indicate in password.txt.\r\n" +
+            "Nota: il documento raccoglie entrambe le procedure, ma non crea materialmente i volumi. Le immagini devono essere molto piccole. La creazione di volumi nascosti da 2\u20133 MB e la formattazione NTFS/exFAT possono non essere supportate dalle dimensioni minime richieste da VeraCrypt.";
+
         // DWM Attributes per Dark Title Bar nativo Windows
         private const int DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 = 19;
         private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
@@ -293,8 +354,10 @@ namespace PrivateViewerApp
         private Panel pnlWorkspace;
         private TabControl tabControl;
         private TabPage tabNotes;
+        private TabPage tabAppunti;
         private TabPage tabAddButton;
         private TextBox txtNotes;
+        private TextBox txtAppunti;
         private int tabCounter = 1;
 
         // Gestione Note Precaricate in RAM
@@ -314,6 +377,8 @@ namespace PrivateViewerApp
         private Button btnResetGuide;
         private TextBox txtNoteSearch;
         private int lastNoteSearchIndex = 0;
+        private TextBox txtAppuntiSearch;
+        private int lastAppuntiSearchIndex = 0;
 
         // Browser File Interno Protetto (Sostituisce Esplora Risorse / OpenFileDialog / SaveFileDialog)
         private enum FileBrowserMode
@@ -689,14 +754,7 @@ namespace PrivateViewerApp
             });
             activeNoteIndex = 0;
 
-            FlowLayoutPanel notesToolbar = new FlowLayoutPanel();
-            notesToolbar.Dock = DockStyle.Top;
-            notesToolbar.WrapContents = true;
-            notesToolbar.AutoSize = true;
-            notesToolbar.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            notesToolbar.MinimumSize = new Size(0, 34);
-            notesToolbar.BackColor = Color.FromArgb(30, 30, 30);
-            notesToolbar.Padding = new Padding(4, 3, 4, 3);
+            FlowLayoutPanel notesToolbar = CreateNotesToolbar();
 
             cmbLoadedNotes = new ComboBox();
             cmbLoadedNotes.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -735,25 +793,12 @@ namespace PrivateViewerApp
                 SwitchToNote(0);
             };
 
-            txtNoteSearch = new TextBox();
-            txtNoteSearch.Width = 115;
-            txtNoteSearch.Height = 24;
-            txtNoteSearch.BackColor = Color.FromArgb(20, 20, 20);
-            txtNoteSearch.ForeColor = Color.White;
-            txtNoteSearch.BorderStyle = BorderStyle.FixedSingle;
-            txtNoteSearch.Font = new Font("Segoe UI", 8.5f);
-            txtNoteSearch.Margin = new Padding(8, 3, 2, 2);
-            toolTip.SetToolTip(txtNoteSearch, "Cerca una parola nelle note correnti (Invio o Ctrl+F)");
-            txtNoteSearch.KeyDown += (s, e) => {
-                if (e.KeyCode == Keys.Enter)
-                {
-                    FindNextInNotes(txtNoteSearch.Text);
-                    e.SuppressKeyPress = true;
-                }
-            };
+            txtNoteSearch = CreateNoteSearchBox("Cerca una parola nelle note correnti (Invio o Ctrl+F)", () => {
+                FindNextInTextBox(txtNotes, txtNoteSearch.Text, ref lastNoteSearchIndex);
+            });
 
             Button btnSearchNote = CreateToolbarButton("🔍 Cerca", 74, 26, Color.FromArgb(50, 50, 50), "Trova la prossima occorrenza nelle note");
-            btnSearchNote.Click += (s, e) => { FindNextInNotes(txtNoteSearch.Text); };
+            btnSearchNote.Click += (s, e) => { FindNextInTextBox(txtNotes, txtNoteSearch.Text, ref lastNoteSearchIndex); };
 
             notesToolbar.Controls.Add(cmbLoadedNotes);
             notesToolbar.Controls.Add(btnPreloadNotes);
@@ -765,15 +810,7 @@ namespace PrivateViewerApp
             notesToolbar.Controls.Add(txtNoteSearch);
             notesToolbar.Controls.Add(btnSearchNote);
 
-            txtNotes = new TextBox();
-            txtNotes.Multiline = true;
-            txtNotes.ScrollBars = ScrollBars.Both;
-            txtNotes.Dock = DockStyle.Fill;
-            txtNotes.BackColor = Color.FromArgb(16, 16, 16);
-            txtNotes.ForeColor = Color.FromArgb(220, 220, 220);
-            txtNotes.Font = new Font("Consolas", 10);
-            txtNotes.BorderStyle = BorderStyle.None;
-            txtNotes.Text = DEFAULT_NOTES_CONTENT;
+            txtNotes = CreateNotesTextBox(DEFAULT_NOTES_CONTENT);
             txtNotes.TextChanged += (s, e) => {
                 if (!isUpdatingNoteUI && activeNoteIndex >= 0 && activeNoteIndex < loadedNotes.Count)
                 {
@@ -786,6 +823,56 @@ namespace PrivateViewerApp
             tabNotes.Controls.Add(txtNotes);
             tabNotes.Controls.Add(notesToolbar);
             tabControl.TabPages.Add(tabNotes);
+
+            // --- SCHEDA 2: APPUNTI INCORPORATI IN RAM (Soluzioni_compatte_VeraCrypt.txt) ---
+            tabAppunti = new TabPage(EMBEDDED_APPUNTI_TITLE);
+            tabAppunti.BackColor = Color.FromArgb(20, 20, 20);
+
+            FlowLayoutPanel appuntiToolbar = CreateNotesToolbar();
+
+            Label lblAppuntiBadge = new Label();
+            lblAppuntiBadge.Text = "📄 Soluzioni_compatte_VeraCrypt.txt (in RAM)";
+            lblAppuntiBadge.ForeColor = Color.Silver;
+            lblAppuntiBadge.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            lblAppuntiBadge.AutoSize = true;
+            lblAppuntiBadge.Margin = new Padding(4, 6, 8, 2);
+
+            Button btnCopyAppunti = CreateToolbarButton("📋 Copia tutto", 96, 26, Color.FromArgb(25, 100, 150), "Copia l'intero testo degli appunti negli appunti di sistema");
+            btnCopyAppunti.Click += (s, e) => {
+                try
+                {
+                    if (!string.IsNullOrEmpty(txtAppunti.Text))
+                        Clipboard.SetText(txtAppunti.Text);
+                }
+                catch { }
+            };
+
+            Button btnResetAppunti = CreateToolbarButton("🔄 Ripristina", 90, 26, Color.FromArgb(45, 45, 45), "Ripristina il contenuto originale degli appunti incorporati");
+            btnResetAppunti.Click += (s, e) => {
+                txtAppunti.Text = EMBEDDED_APPUNTI_CONTENT;
+                txtAppunti.SelectionStart = 0;
+                txtAppunti.SelectionLength = 0;
+                lastAppuntiSearchIndex = 0;
+            };
+
+            txtAppuntiSearch = CreateNoteSearchBox("Cerca una parola negli appunti VeraCrypt (Invio o Ctrl+F)", () => {
+                FindNextInTextBox(txtAppunti, txtAppuntiSearch.Text, ref lastAppuntiSearchIndex);
+            });
+
+            Button btnSearchAppunti = CreateToolbarButton("🔍 Cerca", 74, 26, Color.FromArgb(50, 50, 50), "Trova la prossima occorrenza negli appunti");
+            btnSearchAppunti.Click += (s, e) => { FindNextInTextBox(txtAppunti, txtAppuntiSearch.Text, ref lastAppuntiSearchIndex); };
+
+            appuntiToolbar.Controls.Add(lblAppuntiBadge);
+            appuntiToolbar.Controls.Add(btnCopyAppunti);
+            appuntiToolbar.Controls.Add(btnResetAppunti);
+            appuntiToolbar.Controls.Add(txtAppuntiSearch);
+            appuntiToolbar.Controls.Add(btnSearchAppunti);
+
+            txtAppunti = CreateNotesTextBox(EMBEDDED_APPUNTI_CONTENT);
+
+            tabAppunti.Controls.Add(txtAppunti);
+            tabAppunti.Controls.Add(appuntiToolbar);
+            tabControl.TabPages.Add(tabAppunti);
 
             // --- SCHEDA PERMANENTE [+] IN STILE CHROME ---
             tabAddButton = new TabPage(" ➕ ");
@@ -901,7 +988,7 @@ namespace PrivateViewerApp
                     if (tabControl.GetTabRect(i).Contains(e.Location))
                     {
                         TabPage target = tabControl.TabPages[i];
-                        if (target != tabNotes && target != tabAddButton)
+                        if (!IsStaticNonBrowserTab(target))
                         {
                             CloseBrowserTab(target);
                         }
@@ -984,7 +1071,7 @@ namespace PrivateViewerApp
             tabContextMenu = new ContextMenuStrip();
             tabContextMenu.Items.Add("➕ Nuova Scheda (Ctrl+T)", null, (s, e) => AddNewBrowserTab("https://www.google.com"));
             tabContextMenu.Items.Add("📄 Duplica Scheda", null, (s, e) => {
-                if (contextTargetTab != null && contextTargetTab != tabNotes)
+                if (contextTargetTab != null && !IsStaticNonBrowserTab(contextTargetTab))
                 {
                     DuplicateBrowserTab(contextTargetTab);
                 }
@@ -997,13 +1084,13 @@ namespace PrivateViewerApp
             });
             tabContextMenu.Items.Add(new ToolStripSeparator());
             tabContextMenu.Items.Add("✕ Chiudi Scheda (Ctrl+W)", null, (s, e) => {
-                if (contextTargetTab != null && contextTargetTab != tabNotes)
+                if (contextTargetTab != null && !IsStaticNonBrowserTab(contextTargetTab))
                 {
                     CloseBrowserTab(contextTargetTab);
                 }
             });
             tabContextMenu.Items.Add("🚫 Chiudi le altre schede", null, (s, e) => {
-                if (contextTargetTab != null && contextTargetTab != tabNotes)
+                if (contextTargetTab != null && !IsStaticNonBrowserTab(contextTargetTab))
                 {
                     CloseOtherTabs(contextTargetTab);
                 }
@@ -1068,7 +1155,7 @@ namespace PrivateViewerApp
             var toClose = new List<TabPage>();
             foreach (TabPage t in tabControl.TabPages)
             {
-                if (t != keepTab && t != tabNotes && t != tabAddButton)
+                if (t != keepTab && !IsStaticNonBrowserTab(t))
                 {
                     toClose.Add(t);
                 }
@@ -1311,7 +1398,9 @@ namespace PrivateViewerApp
             {
                 if (loadedNotes != null) loadedNotes.Clear();
                 if (txtNotes != null) txtNotes.Clear();
+                if (txtAppunti != null) txtAppunti.Clear();
                 if (txtNoteSearch != null) txtNoteSearch.Clear();
+                if (txtAppuntiSearch != null) txtAppuntiSearch.Clear();
                 if (txtBrowserPath != null) txtBrowserPath.Clear();
                 if (txtBrowserSearch != null) txtBrowserSearch.Clear();
                 if (txtBrowserSaveName != null) txtBrowserSaveName.Clear();
@@ -2325,7 +2414,7 @@ namespace PrivateViewerApp
                 FileInfo fi = new FileInfo(filePath);
                 if (fi.Length > 5 * 1024 * 1024) return false; // Limite sicurezza 5 MB per file di testo
 
-                string content = File.ReadAllText(filePath, System.Text.Encoding.UTF8);
+                string content = NormalizeLineEndings(File.ReadAllText(filePath, System.Text.Encoding.UTF8));
                 string title = "📄 " + Path.GetFileName(filePath);
 
                 for (int i = 0; i < loadedNotes.Count; i++)
@@ -2390,13 +2479,72 @@ namespace PrivateViewerApp
             catch { }
         }
 
-        private void FindNextInNotes(string query)
+        private bool IsStaticNonBrowserTab(TabPage tab)
         {
-            if (txtNotes == null || string.IsNullOrEmpty(query)) return;
-            string text = txtNotes.Text;
+            return tab == tabNotes || tab == tabAppunti || tab == tabAddButton;
+        }
+
+        private FlowLayoutPanel CreateNotesToolbar()
+        {
+            FlowLayoutPanel toolbar = new FlowLayoutPanel();
+            toolbar.Dock = DockStyle.Top;
+            toolbar.WrapContents = true;
+            toolbar.AutoSize = true;
+            toolbar.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            toolbar.MinimumSize = new Size(0, 34);
+            toolbar.BackColor = Color.FromArgb(30, 30, 30);
+            toolbar.Padding = new Padding(4, 3, 4, 3);
+            return toolbar;
+        }
+
+        private TextBox CreateNotesTextBox(string initialText)
+        {
+            TextBox tb = new TextBox();
+            tb.Multiline = true;
+            tb.ScrollBars = ScrollBars.Both;
+            tb.Dock = DockStyle.Fill;
+            tb.BackColor = Color.FromArgb(16, 16, 16);
+            tb.ForeColor = Color.FromArgb(220, 220, 220);
+            tb.Font = new Font("Consolas", 10);
+            tb.BorderStyle = BorderStyle.None;
+            tb.Text = initialText;
+            return tb;
+        }
+
+        private TextBox CreateNoteSearchBox(string tip, Action onSearch)
+        {
+            TextBox tb = new TextBox();
+            tb.Width = 115;
+            tb.Height = 24;
+            tb.BackColor = Color.FromArgb(20, 20, 20);
+            tb.ForeColor = Color.White;
+            tb.BorderStyle = BorderStyle.FixedSingle;
+            tb.Font = new Font("Segoe UI", 8.5f);
+            tb.Margin = new Padding(8, 3, 2, 2);
+            toolTip.SetToolTip(tb, tip);
+            tb.KeyDown += (s, e) => {
+                if (e.KeyCode == Keys.Enter)
+                {
+                    if (onSearch != null) onSearch();
+                    e.SuppressKeyPress = true;
+                }
+            };
+            return tb;
+        }
+
+        private static string NormalizeLineEndings(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            return text.Replace("\r\n", "\n").Replace("\r", "\n").Replace("\n", "\r\n");
+        }
+
+        private void FindNextInTextBox(TextBox targetBox, string query, ref int lastIndex)
+        {
+            if (targetBox == null || string.IsNullOrEmpty(query)) return;
+            string text = targetBox.Text;
             if (string.IsNullOrEmpty(text)) return;
 
-            int start = Math.Max(0, Math.Min(lastNoteSearchIndex, text.Length));
+            int start = Math.Max(0, Math.Min(lastIndex, text.Length));
             int found = text.IndexOf(query, start, StringComparison.OrdinalIgnoreCase);
             if (found < 0 && start > 0)
             {
@@ -2404,10 +2552,10 @@ namespace PrivateViewerApp
             }
             if (found >= 0)
             {
-                txtNotes.Focus();
-                txtNotes.Select(found, query.Length);
-                txtNotes.ScrollToCaret();
-                lastNoteSearchIndex = found + query.Length;
+                targetBox.Focus();
+                targetBox.Select(found, query.Length);
+                targetBox.ScrollToCaret();
+                lastIndex = found + query.Length;
             }
         }
 
@@ -2773,7 +2921,7 @@ namespace PrivateViewerApp
 
         public void CloseBrowserTab(TabPage tab)
         {
-            if (tab == tabNotes || tab == tabAddButton) return;
+            if (IsStaticNonBrowserTab(tab)) return;
 
             WebView2 wv = null;
             foreach (Control c in tab.Controls)
@@ -2788,7 +2936,7 @@ namespace PrivateViewerApp
             int browserCount = 0;
             foreach (TabPage t in tabControl.TabPages)
             {
-                if (t != tabNotes && t != tabAddButton) browserCount++;
+                if (!IsStaticNonBrowserTab(t)) browserCount++;
             }
             if (browserCount == 0)
             {
@@ -2798,7 +2946,7 @@ namespace PrivateViewerApp
 
         private void CloseCurrentBrowserTab()
         {
-            if (tabControl.SelectedTab != null && tabControl.SelectedTab != tabNotes && tabControl.SelectedTab != tabAddButton)
+            if (tabControl.SelectedTab != null && !IsStaticNonBrowserTab(tabControl.SelectedTab))
             {
                 CloseBrowserTab(tabControl.SelectedTab);
             }
@@ -3092,6 +3240,12 @@ namespace PrivateViewerApp
                     {
                         txtNoteSearch.Focus();
                         txtNoteSearch.SelectAll();
+                        return true;
+                    }
+                    if (tabControl != null && tabControl.SelectedTab == tabAppunti && txtAppuntiSearch != null)
+                    {
+                        txtAppuntiSearch.Focus();
+                        txtAppuntiSearch.SelectAll();
                         return true;
                     }
                 }
