@@ -1332,6 +1332,7 @@ namespace PrivateViewerApp
             }
             catch { }
 
+            DisposeAllWebViews(true);
             CleanupSessionFolder();
 
             Environment.Exit(0);
@@ -3169,21 +3170,7 @@ namespace PrivateViewerApp
             // Svuota la clipboard per eliminare eventuali frammenti di testo o credenziali copiate
             try { Clipboard.Clear(); } catch { }
 
-            // Rilascia e distruggi tutti i controlli WebView2
-            try
-            {
-                foreach (TabPage tab in tabControl.TabPages)
-                {
-                    foreach (Control c in tab.Controls)
-                    {
-                        if (c is WebView2)
-                        {
-                            try { ((WebView2)c).Dispose(); } catch { }
-                        }
-                    }
-                }
-            }
-            catch { }
+            DisposeAllWebViews(false);
 
             // Cancellazione e distruzione totale della cartella della sessione
             CleanupSessionFolder();
@@ -3191,26 +3178,75 @@ namespace PrivateViewerApp
             base.OnFormClosing(e);
         }
 
+        private void DisposeAllWebViews(bool forceKillOwnBrowser)
+        {
+            uint ownWebViewPid = 0;
+            try
+            {
+                if (tabControl != null)
+                {
+                    foreach (TabPage tab in tabControl.TabPages)
+                    {
+                        foreach (Control c in tab.Controls)
+                        {
+                            if (c is WebView2)
+                            {
+                                WebView2 wv = (WebView2)c;
+                                try
+                                {
+                                    if (ownWebViewPid == 0 && wv.CoreWebView2 != null)
+                                    {
+                                        ownWebViewPid = wv.CoreWebView2.BrowserProcessId;
+                                    }
+                                }
+                                catch { }
+                                try { wv.Dispose(); } catch { }
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            if (forceKillOwnBrowser && ownWebViewPid > 0)
+            {
+                try
+                {
+                    using (Process proc = Process.GetProcessById((int)ownWebViewPid))
+                    {
+                        if (!proc.HasExited)
+                        {
+                            proc.Kill();
+                            proc.WaitForExit(1000);
+                        }
+                    }
+                }
+                catch { }
+            }
+        }
+
         private static void CleanupSessionFolder()
         {
-            if (string.IsNullOrEmpty(activeSessionFolder)) return;
+            string targetFolder = activeSessionFolder;
+            if (string.IsNullOrEmpty(targetFolder)) return;
+            activeSessionFolder = null;
 
             // 1. Tenta la cancellazione immediata in-process
             try
             {
-                if (Directory.Exists(activeSessionFolder))
+                if (Directory.Exists(targetFolder))
                 {
-                    Directory.Delete(activeSessionFolder, true);
+                    Directory.Delete(targetFolder, true);
                 }
             }
             catch
             {
-                // 2. Se WebView2 sta ancora rilasciando i file aperti, avvia un worker nascosto ritardato di 1s che elimina la cartella
+                // 2. Se WebView2/Crashpad sta ancora rilasciando i file aperti, avvia un worker nascosto con retry
                 try
                 {
                     ProcessStartInfo psi = new ProcessStartInfo();
                     psi.FileName = "cmd.exe";
-                    psi.Arguments = string.Format("/c ping 127.0.0.1 -n 2 > nul & rd /s /q \"{0}\"", activeSessionFolder);
+                    psi.Arguments = string.Format("/c for /L %i in (1,1,10) do @(if exist \"{0}\" (rd /s /q \"{0}\" >nul 2>&1 & if exist \"{0}\" ping 127.0.0.1 -n 2 >nul))", targetFolder);
                     psi.WindowStyle = ProcessWindowStyle.Hidden;
                     psi.CreateNoWindow = true;
                     psi.UseShellExecute = false;
